@@ -1,0 +1,122 @@
+// 4단계 주소 연동 — 중계 서버(모의 공공 API 응답)와 변환 함수 검사
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { handle, parseItemsXml, normalizeJuso, normalizeTrade } from "../relay/worker.js";
+import { mockFetch } from "../relay/mock.js";
+import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary } from "../src/lookup.js";
+
+const rows = JSON.parse(readFileSync(new URL("../data/buildingUnitCost.json", import.meta.url), "utf8")).rows;
+const env = { DEV: true, JUSO_KEY: "k", DATA_GO_KR_KEY: "k", VWORLD_KEY: "k", APP_TOKEN: "tok" };
+const ORIGIN = "http://localhost:5173";
+async function get(path, { e = env, origin = ORIGIN, token = "tok", f = mockFetch } = {}) {
+  const r = await handle(new Request(`http://relay${path}`, { headers: { Origin: origin, ...(token ? { "X-App-Token": token } : {}) } }), e, f);
+  return { status: r.status, body: await r.json(), headers: r.headers };
+}
+
+test("중계: 허용되지 않은 출처·잘못된 접근코드는 막음", async () => {
+  assert.equal((await get("/health", { origin: "https://evil.example" })).status, 403);
+  assert.equal((await get("/health", { token: "x" })).status, 401);
+  const ok = await get("/health");
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("access-control-allow-origin"), ORIGIN);
+  const prod = await get("/health", { e: { ...env, DEV: false, ALLOWED_ORIGINS: "https://app.example" }, origin: "https://app.example" });
+  assert.equal(prod.status, 200);
+  assert.equal((await get("/health", { e: { ...env, DEV: false, APP_TOKEN: "" }, origin: "" })).status, 403, "출처 없음 + 접근코드 없음은 거부");
+  assert.equal((await get("/health", { origin: "" })).status, 200, "PC 시험 모드는 주소창 호출 허용");
+});
+
+test("중계: 주소 검색 → 법정동코드·지번·PNU", async () => {
+  const { body } = await get("/address?q=" + encodeURIComponent("사하구 예시로 1"));
+  const a = body.items[0];
+  assert.deepEqual([a.sigunguCd, a.bjdongCd, a.platGbCd, a.bun, a.ji, a.pnu, a.apt], ["26380", "10100", "0", "0100", "0002", "2638010100101000002", true]);
+  assert.equal((await get("/address?q=a")).status, 400, "검색어 너무 짧음");
+});
+
+test("중계: 산 지번은 건축물대장 platGbCd=1, PNU 11번째 자리=2", () => {
+  const a = normalizeJuso({ admCd: "2638010100", mtYn: "1", lnbrMnnm: "7", lnbrSlno: "0" });
+  assert.equal(a.platGbCd, "1");
+  assert.equal(a.pnu, "2638010100200070000");
+});
+
+test("중계: 건축물대장 표제부 정규화, 전유면적", async () => {
+  const { body } = await get("/building?sigunguCd=26380&bjdongCd=10100&platGbCd=0&bun=0100&ji=0002");
+  assert.equal(body.titles.length, 3);
+  assert.deepEqual([body.titles[0].dongNm, body.titles[0].strct, body.titles[0].grndFlr, body.titles[0].useAprDay], ["101동", "철근콘크리트구조", 15, "20100315"]);
+  assert.equal((await get("/building?sigunguCd=26380&bjdongCd=1010&platGbCd=0&bun=0100&ji=0002")).status, 400, "코드 형식 검사");
+  const u = await get("/units?sigunguCd=26380&bjdongCd=10100&platGbCd=0&bun=0100&ji=0002&dongNm=101동&hoNm=1203호");
+  assert.equal(exclusiveArea(u.body.items), 84.97);
+});
+
+test("중계: 실거래가 XML(영문·한글 항목 이름 모두)", async () => {
+  const { body } = await get("/trades?lawdCd=26380&ymd=202611,202610,202609,202608");
+  assert.equal(body.items.length, 6);
+  assert.ok(body.items.some((t) => t.canceled));
+  const old = normalizeTrade({ 아파트: "가나", 법정동: " 예시동", 거래금액: "  50,000", 전용면적: "84.9", 년: "2020", 월: "1", 일: "2" });
+  assert.deepEqual([old.aptNm, old.umdNm, old.amount, old.area], ["가나", "예시동", 50000, 84.9]);
+});
+
+test("중계: 공공데이터포털 게이트웨이 오류를 알아듣게 바꿈", () => {
+  const xml = "<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE ERROR</errMsg><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>";
+  assert.throws(() => parseItemsXml(xml), /인증키 미등록/);
+});
+
+test("중계: 인증키가 없으면 무엇이 없는지 알려 줌", async () => {
+  const r = await get("/landprice?pnu=2638010100101000002", { e: { ...env, VWORLD_KEY: "" } });
+  assert.equal(r.status, 502);
+  assert.match(r.body.error, /브이월드 인증키가 없습니다/);
+  const ok = await get("/landprice?pnu=2638010100101000002");
+  assert.deepEqual(ok.body.items[0], { year: "2026", month: "01", price: 2350000, date: "2026-04-30" });
+});
+
+test("변환: 아파트 층수 구분", () => {
+  assert.deepEqual([5, 6, 14, 15].map(apartmentClass), ["저층형", "고층형", "고층형", "초고층형"]);
+});
+
+test("변환: 구조 낱말 비교가 철골철근·경량철골과 섞이지 않음", () => {
+  assert.equal(structMatch("철골철근콘크리트조 슬래브지붕", "철근콘크리트조"), false);
+  assert.equal(structMatch("경량철골조 판넬지붕", "철골조"), false);
+  assert.equal(structMatch("시멘트벽돌조 목조지붕틀", "벽돌조"), true);
+  assert.equal(structMatch("조립식샌드위치판넬(1)", "판넬"), true);
+});
+
+test("변환: 15층 철근콘크리트 아파트 → 별표4 아파트 초고층형 후보가 맨 위", () => {
+  const t = { mainPurps: "공동주택", etcPurps: "아파트", strct: "철근콘크리트구조", roof: "(철근)콘크리트", grndFlr: 15 };
+  const c = buildingCandidates(rows, t);
+  assert.equal(c[0].row.use, "아파트");
+  assert.match(c[0].row.struct, /^철근콘크리트조 .*\(초고층형\)/);
+  assert.ok(c.slice(0, 2).every((x) => x.row.struct.includes("초고층형")));
+  assert.equal(registerKeys(t).aptClass, "초고층형");
+});
+
+test("변환: 벽돌조 단독주택·판넬 공장 후보", () => {
+  const house = buildingCandidates(rows, { mainPurps: "단독주택", etcPurps: "단독주택", strct: "벽돌구조", roof: "기와" });
+  assert.equal(house[0].row.use, "일반주택");
+  assert.match(house[0].row.struct, /벽돌조.*기와/);
+  const fac = buildingCandidates(rows, { mainPurps: "공장", etcPurps: "공장", strct: "일반철골구조", etcStrct: "샌드위치판넬", roof: "기타지붕" });
+  assert.equal(fac[0].row.cat, "공장");
+  assert.match(fac[0].row.struct, /판넬|패널/);
+});
+
+test("변환: 사용승인일 → 경과연수(1년 미만 버림)", () => {
+  assert.deepEqual(elapsedFromApproval("20100315", "2026-12-23"), { elapsed: 16, note: "건축물대장 사용승인일 2010-03-15 ~ 화재일 2026-12-23" });
+  assert.equal(elapsedFromApproval("20100315", "2026-03-14").elapsed, 15);
+  assert.equal(elapsedFromApproval("", "2026-03-14"), null);
+});
+
+test("변환: ㎡당 주택가격 — 같은 단지 우선, 해제 거래 제외", async () => {
+  const { body } = await get("/trades?lawdCd=26380&ymd=202611,202610,202609,202608");
+  const p = pricePerM2(body.items, { aptNm: "예시아파트", umdNm: "예시동" });
+  // 42,000/84.97=494.29, 41,500/84.97=488.41, 33,000/59.94=550.55 → 평균 511.08
+  assert.deepEqual([p.scope, p.n, p.priceManwon, p.canceledExcluded], ["같은 단지", 3, 511, 1]);
+  assert.equal(pricePerM2(body.items, { aptNm: "없는단지", umdNm: "예시동" }).scope, "같은 법정동");
+  assert.equal(tradeMonths("2026-12-23", 3).join(","), "202612,202611,202610");
+  assert.equal(tradeMonths("2026-01-05", 2).join(","), "202601,202512");
+});
+
+test("변환: 주택종류·요약 문구", () => {
+  assert.equal(houseTypeOf({ mainPurps: "공동주택", etcPurps: "다세대주택" }), "otherMulti");
+  assert.equal(houseTypeOf({ mainPurps: "단독주택", etcPurps: "다가구주택" }), "detached");
+  assert.equal(titleSummary({ dongNm: "101동", mainPurps: "공동주택", etcPurps: "아파트", strct: "철근콘크리트구조", roof: "(철근)콘크리트", grndFlr: 15, ugrndFlr: 2, totArea: 12450.6, useAprDay: "20100315" }),
+    "101동 · 공동주택(아파트) · 철근콘크리트구조, (철근)콘크리트 지붕 · 지상 15층/지하 2층 · 연면적 12,450.6㎡ · 사용승인 2010-03-15");
+});

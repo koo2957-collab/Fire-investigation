@@ -1,0 +1,14 @@
+{
+  "name": "화재피해액 산정",
+  "short_name": "피해액산정",
+  "description": "화재현장 피해액 산정 (2026 화재피해액 산정매뉴얼 기준, 참고용)",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f4f1",
+  "theme_color": "#b5361f",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

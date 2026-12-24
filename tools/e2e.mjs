@@ -1,0 +1,357 @@
+// 화면 점검: 헤드리스 Chrome/Edge를 CDP로 조작해 제5장 아파트 예시를 입력하고 결과를 확인한다.
+// 사용: (서버 실행 후) node tools/e2e.mjs <브라우저 exe 경로> <스크린샷 폴더> [URL]
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync, mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { deflateSync, crc32 } from "node:zlib";
+
+const [browser, shotDir, url = "http://localhost:5173/"] = process.argv.slice(2);
+if (!browser || !shotDir) { console.error("사용: node tools/e2e.mjs <browser.exe> <shotDir> [url]"); process.exit(2); }
+mkdirSync(shotDir, { recursive: true });
+const port = 9333;
+const profile = mkdtempSync(join(tmpdir(), "fd-e2e-"));
+const proc = spawn(browser, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=412,915", "--no-first-run", "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 모의 중계 서버(인증키 없이 주소 연동 화면 점검)
+const relayProc = spawn(process.execPath, [fileURLToPath(new URL("./relay-dev.mjs", import.meta.url)), "--mock", "--port", "8787"], { stdio: "ignore" });
+
+let ws, seq = 0; const pending = new Map(); const problems = []; let chooser = null;
+
+// 시험 사진(PNG 320×240 색 띠) — 사진 식별은 모의 응답이라 내용은 상관없다
+function testPng(w = 320, hgt = 240) {
+  const raw = Buffer.alloc((w * 3 + 1) * hgt);
+  for (let y = 0; y < hgt; y++) for (let x = 0; x < w; x++) raw.set([x % 256, y % 256, 160], y * (w * 3 + 1) + 1 + x * 3);
+  const chunk = (type, data) => { const t = Buffer.from(type); const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, crc]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(hgt, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+const imgPath = join(profile, "photo.png");
+writeFileSync(imgPath, testPng());
+async function connect() {
+  for (let i = 0; i < 50; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = list.find((t) => t.type === "page");
+      if (page) { ws = new WebSocket(page.webSocketDebuggerUrl); break; }
+    } catch {}
+    await sleep(200);
+  }
+  if (!ws) throw new Error("브라우저 연결 실패");
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  ws.addEventListener("message", (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.rej(new Error(m.error.message)) : p.res(m.result); }
+    if (m.method === "Page.fileChooserOpened") chooser = m.params;
+    if (m.method === "Runtime.exceptionThrown") problems.push(`예외: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`);
+    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") problems.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description).join(" ")}`);
+    if (m.method === "Log.entryAdded" && m.params.entry.level === "error") problems.push(`log: ${m.params.entry.text} ${m.params.entry.url ?? ""}`);
+  });
+}
+const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+async function ev(expr) {
+  const r = await send("Runtime.evaluate", { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true, userGesture: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+}
+// 파일 창이 열리면 시험 사진을 넣는다
+async function giveFile() {
+  for (let i = 0; i < 30 && !chooser; i++) await sleep(100);
+  if (!chooser) throw new Error("파일 창이 열리지 않음");
+  await send("DOM.setFileInputFiles", { files: [imgPath], backendNodeId: chooser.backendNodeId });
+  chooser = null;
+  await sleep(900);
+}
+async function shot(name) {
+  const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+  writeFileSync(join(shotDir, `${name}.png`), Buffer.from(data, "base64"));
+}
+
+const HELPERS = `
+window.T = {
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+  btn: (t, root = document) => [...root.querySelectorAll("button, a")].find((e) => e.textContent.trim().includes(t)),
+  async click(t, root) { const b = T.btn(t, root); if (!b) throw new Error("버튼 없음: " + t); b.click(); await T.sleep(150); },
+  field: (label) => [...document.querySelectorAll(".field")].find((f) => f.querySelector(".lbl")?.textContent.trim() === label),
+  async type(label, v) { const f = T.field(label); if (!f) throw new Error("입력칸 없음: " + label); const i = f.querySelector("input"); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(60); },
+  async select(label, idx) { const s = T.field(label).querySelector("select"); s.selectedIndex = idx; s.dispatchEvent(new Event("change", { bubbles: true })); await T.sleep(60); },
+  async loss(pctText) { const b = [...document.querySelectorAll(".lossopt")].find((x) => x.querySelector(".pct").textContent.startsWith(pctText)); if (!b) throw new Error("손해율 없음 " + pctText); b.click(); await T.sleep(100); },
+  result: () => [".result", ".rescard", ".stepnav .navinfo"].map((q) => document.querySelector(q)?.innerText ?? "").join(" "),
+  async next() { const b = document.querySelector(".stepnav .btn.primary"); if (!b) throw new Error("다음 버튼 없음"); b.click(); await T.sleep(300); },
+  async finish() { for (let i = 0; i < 10 && !location.hash.includes("/s/"); i++) await T.next(); },
+  base: () => location.hash.split("/").slice(0, 3).join("/"),
+  async page(k) { location.hash = location.hash.split("/").slice(0, 5).join("/") + "/" + k; await T.sleep(300); },
+  async step(k) { location.hash = T.base() + "/s/" + k; await T.sleep(400); },
+};`;
+
+const checks = [];
+const expect = (name, cond, detail) => { checks.push({ name, ok: !!cond, detail }); console.log(`${cond ? "✓" : "✗"} ${name}${cond ? "" : " — " + detail}`); };
+
+try {
+  await connect();
+  await send("Runtime.enable"); await send("Log.enable"); await send("Page.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
+  await send("Page.navigate", { url });
+  await sleep(1500);
+  await ev(HELPERS);
+  await shot("01-list");
+
+  await ev(`await T.click("새 사건"); await T.sleep(400);`);
+  await ev(`await T.type("대상명", "제5장 아파트 예시");`);
+  let r = await ev(`return location.hash + " | " + document.querySelector(".stephead").innerText + " | " + document.querySelector(".stepnav .btn").disabled;`);
+  expect("새 사건 → 1단계 기본정보(이전 없음)", r.includes("/s/info") && r.includes("기본 정보") && r.endsWith("true"), r);
+  await shot("02-case-info");
+
+  // 피해대상 고르기: 건물·부대설비·가재도구
+  await ev(`await T.next(); for (const n of ["건물", "부대설비", "가재도구"]) await T.click(n, document.querySelector("main"));`);
+  r = await ev(`return document.querySelector(".stepper").innerText.replace(/\\s+/g, " ") + " | " + document.querySelectorAll(".cat.on").length + " | " + document.querySelector(".stepnav .primary").textContent;`);
+  expect("피해대상 3개 고름 → 단계: 기본정보·피해대상·건물·부대설비·가재도구·결과", /기본정보.*피해대상.*건물.*부대설비.*가재도구.*결과/.test(r) && r.includes("| 3 |") && r.endsWith("다음: 건물 ›"), r);
+  await shot("02-pick");
+
+  // 건물: 무엇 → 금액 → 규모 → 연수 → 손해율 → 확인
+  await ev(`await T.next(); await T.click("+ 건물 추가"); await T.sleep(300);`);
+  r = await ev(`return document.querySelector(".stepper").innerText.replace(/\\s+/g, " ");`);
+  expect("건물 입력 단계: 무엇·금액·규모·연수·손해율·확인", /무엇.*금액.*규모.*연수.*손해율.*확인/.test(r), r);
+  await ev(`await T.type("설명(품명·위치)", "00층 000호 내부");`);
+  await shot("03a-what");
+  await ev(`await T.next(); await T.type("신축단가", "704");`);
+  await shot("03b-price");
+  await ev(`await T.next(); await T.type("소실면적", "66"); await T.next(); await T.type("경과연수", "10"); await T.type("내용연수", "75");`);
+  await shot("03c-age");
+  await ev(`await T.next(); await T.loss("40%");`);
+  await shot("03d-loss");
+  r = await ev(`return T.result();`);
+  expect("손해율 단계 아래 줄에 바로 금액 16,603", r.includes("16,603"), r);
+  await ev(`document.querySelector(".stepnav .btn").click(); await T.sleep(300);`);
+  r = await ev(`return location.hash;`);
+  expect("[이전] → 연수 단계", r.endsWith("/age"), r);
+  await ev(`await T.page("check");`);
+  r = await ev(`return T.result() + " | " + document.querySelector("main").innerText;`);
+  expect("확인: 건물 16,603천원·입력값 요약", r.includes("16,603") && r.includes("신축단가 704 천원/㎡") && r.includes("소실면적 66 ㎡") && r.includes("손해율 40%"), r.slice(0, 500));
+  await shot("03-building");
+
+  // 별표4 고르기 창 확인 후 닫기
+  await ev(`await T.page("price"); T.field("신축단가").querySelector("button").click(); await T.sleep(600);
+    const s = document.querySelector(".sheet .search"); s.value = "아파트 고층"; s.dispatchEvent(new Event("input",{bubbles:true})); await T.sleep(200);`);
+  r = await ev(`return document.querySelector(".sheet").innerText;`);
+  expect("별표4 검색: 아파트 고층형 954", r.includes("954"), r.slice(0, 300));
+  await shot("04-picker-building");
+  await ev(`await T.click("닫기", document.querySelector(".sheet")); await T.finish();`);
+  r = await ev(`return location.hash;`);
+  expect("저장하고 돌아가기 → 건물 단계", r.endsWith("/s/building"), r);
+
+  // 부대설비 (간이)
+  await ev(`await T.next(); await T.click("+ 부대설비 추가"); await T.sleep(300); await T.next();
+    T.field("건물 신축단가").querySelector("button").click(); await T.sleep(300); document.querySelector(".sheet .list .row").click(); await T.sleep(300);
+    await T.next(); await T.type("소실면적", "66"); await T.select("설비 구성", 1); await T.next(); await T.type("경과연수", "10"); await T.next(); await T.loss("100%"); await T.next();`);
+  r = await ev(`return T.result();`);
+  expect("부대설비 2,075천원", r.includes("2,075"), r);
+  await shot("05-facility");
+
+  // 가재도구 (간이): 무엇 → 주택 → 손해율 → 확인
+  await ev(`await T.finish(); await T.next(); await T.click("+ 가재도구 추가"); await T.sleep(300); await T.next();
+    await T.select("주택종류", 1); await T.click("중", T.field("가재 상태(수량·가격)")); await T.type("주택면적", "66"); await T.type("거주인원", "3"); await T.type("㎡당 주택가격", "400");
+    await T.next(); await T.loss("100%"); await T.next();`);
+  r = await ev(`return T.result();`);
+  expect("가재도구 22,357천원", r.includes("22,357"), r);
+  await shot("06-household");
+
+  // 결과
+  await ev(`await T.finish(); await T.next();`);
+  r = await ev(`return location.hash + " | " + document.querySelector("main").innerText + " | " + document.querySelectorAll(".st.ok").length;`);
+  expect("결과 단계: 총 피해액 45,139천원", r.includes("/s/done") && r.includes("45,139"), r);
+  expect("잔존물제거비 4,104", r.includes("4,104"), r);
+  expect("부동산 20,546 · 동산 24,593", r.includes("20,546") && r.includes("24,593"), r);
+  expect("입력한 대상 3개 ✓ 표시", r.endsWith("| 3"), r.slice(-20));
+  await shot("07-done");
+  await ev(`window.scrollTo(0, 99999); await T.sleep(200);`);
+  await shot("08-done-bottom");
+
+  // 새로고침해도 남아 있는지(IndexedDB)
+  await send("Page.reload"); await sleep(1500); await ev(HELPERS);
+  r = await ev(`return document.querySelector("main").innerText;`);
+  expect("새로고침 후 저장 유지", r.includes("45,139"), r);
+
+  // 손해율 조정 시 사유 경고
+  await ev(`document.querySelector(".group .row").click(); await T.sleep(400); await T.page("loss");
+    const i = T.field("조정 손해율").querySelector("input"); i.value = "45"; i.dispatchEvent(new Event("input",{bubbles:true})); await T.sleep(100); await T.page("check");`);
+  r = await ev(`return T.result();`);
+  expect("손해율 조정 시 사유 요구", r.includes("사유"), r);
+  await shot("09-loss-adjust");
+
+  // 손해율 원래대로, 조사서용 용도·구조·메모 입력
+  await ev(`await T.page("loss"); await T.loss("40%"); await T.page("price"); await T.type("용도", "아파트"); await T.type("구조(급수)", "철근콘크리트조 슬래브지붕(고층형)(3)");
+    await T.page("check"); const ta = T.field("산출과정 메모").querySelector("textarea"); ta.value = "14층 건물로 주요재료·상태 '중' 이하이므로 3급 적용"; ta.dispatchEvent(new Event("input",{bubbles:true})); await T.sleep(100);`);
+  r = await ev(`return T.result();`);
+  expect("손해율 40%로 되돌림", r.includes("16,603"), r);
+
+  // 복합구조 잔가율: 복제한 항목에서 확인 후 삭제
+  await ev(`window.confirm = () => true; await T.click("복제"); await T.sleep(400); await T.page("age"); await T.click("복합구조 잔가율"); await T.sleep(200);
+    const ins = [...document.querySelectorAll(".sheet .part")];
+    const put = (el, v) => { el.value = v; el.dispatchEvent(new Event("input",{bubbles:true})); };
+    const g0 = ins[0].querySelectorAll(".grid3 input"), g1 = ins[1].querySelectorAll(".grid3 input");
+    put(g0[0], "100"); put(g0[1], "10"); put(g0[2], "75"); put(g1[0], "50"); put(g1[1], "20"); put(g1[2], "40"); await T.sleep(100);`);
+  r = await ev(`return document.querySelector(".sheet").innerText;`);
+  expect("복합구조 잔가율 79.55% (면적 가중평균)", r.includes("79.55%"), r.slice(-200));
+  await shot("10-composite");
+  await ev(`await T.click("적용", document.querySelector(".sheet")); await T.sleep(200); await T.page("check");`);
+  r = await ev(`return T.result();`);
+  expect("복합 잔가율로 계산(704×66×79.55%×40% = 14,785)", r.includes("79.55%") && r.includes("14,785"), r);
+  await ev(`await T.click("삭제"); await T.sleep(400);`);
+  r = await ev(`return location.hash + " | " + document.querySelectorAll("main .list .row").length;`);
+  expect("삭제 → 건물 단계, 항목 1개 남음", r.endsWith("/s/building | 1"), r);
+
+  // 한 화면 보기(익숙한 사용자용)
+  await ev(`document.querySelector("main .list .row").click(); await T.sleep(400); await T.click("한 화면"); await T.sleep(400);`);
+  r = await ev(`return location.hash + " | " + T.result();`);
+  expect("한 화면 보기: 모든 칸과 결과 16,603", r.includes("/all") && r.includes("16,603"), r);
+  await ev(`await T.click("완료"); await T.sleep(300);`);
+
+  // 화재피해 조사서
+  await ev(`location.hash = T.base() + "/report"; await T.sleep(700);`);
+  r = await ev(`return document.querySelector(".paper").innerText;`);
+  expect("조사서 [1] 건물 표: 아파트 · 고층형(3) · 89.33 · 16,603", r.includes("[1] 건물 피해산정") && r.includes("철근콘크리트조 슬래브지붕(고층형)(3)") && r.includes("89.33") && r.includes("16,603"), r.slice(0, 400));
+  expect("조사서 산출과정: 잔가율 식·손해율 근거·메모", r.includes("1-(0.8×10/75) = 89.33%") && r.includes("내부마감재") && r.includes("3급 적용"), r.slice(0, 1500));
+  expect("조사서 [2] 재설비비 2,323 · [4] 간이평가 기준액", r.includes("2,323") && r.includes("21,125") && r.includes("31,386"), "");
+  expect("조사서 [9] 41,035 → 4,104, [10] 45,139", r.includes("건물 16,603 + 부대설비 2,075 + 가재도구 22,357 = 41,035천원") && r.includes("45,139천원"), "");
+  expect("입력 참고용 요약표", r.includes("국가화재정보시스템 입력 참고용 요약표"), "");
+  const zoom = await ev(`return getComputedStyle(document.querySelector(".paper")).zoom;`);
+  expect("휴대폰 폭에 맞춰 축소", Number(zoom) < 1, zoom);
+  await shot("11-report");
+  await ev(`document.querySelector(".report-bar input[type=checkbox]").click(); await T.sleep(300);`);
+  r = await ev(`return [...document.querySelectorAll(".rsec h2")].map(x => x.textContent.slice(0, 8)).join("|");`);
+  expect("빈 서식 포함 시 [1]~[10] 모두", ["[1]", "[2]", "[3]", "[4]", "[5]", "[6]", "[7]", "[8]", "[9]", "[10]"].every((k) => r.includes(k)), r);
+  const pdf = await send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true });
+  writeFileSync(join(shotDir, "report-empty-included.pdf"), Buffer.from(pdf.data, "base64"));
+  await ev(`document.querySelector(".report-bar input[type=checkbox]").click(); await T.sleep(300);`);
+  const pdf2 = await send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true });
+  writeFileSync(join(shotDir, "report.pdf"), Buffer.from(pdf2.data, "base64"));
+  expect("PDF 생성", pdf2.data.length > 10000, pdf2.data.length);
+
+  // 백업 가져오기(같은 id가 없으면 그대로, 있으면 사본)
+  const backup = { app: "fire-damage-calculator", format: 1, cases: [{ id: "imp1", name: "가져온 사건", fireDate: "2026-12-01", items: [
+    { id: "i1", category: "building", method: "standard", unitPrice: 704, area: 10, elapsed: 0, life: 50, lossTable: "building", lossOption: "B9", lossRate: 10 },
+    { id: "i2", category: "nope", method: "x" }] }] };
+  await ev(`location.hash = "#/"; await T.sleep(500);
+    const orig = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () { if (this.type === "file") { window.__fi = this; return; } return orig.call(this); };
+    await T.click("백업 가져오기");
+    const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(backup))}], "b.json", { type: "application/json" }));
+    __fi.files = dt.files; __fi.dispatchEvent(new Event("change")); await T.sleep(900);
+    HTMLInputElement.prototype.click = orig;`);
+  r = await ev(`return document.querySelector("main").innerText;`);
+  expect("백업 가져오기: 사건 추가, 총 774천원(704×1.1)", r.includes("가져온 사건") && r.includes("774천원"), r);
+  await shot("12-list-imported");
+
+  // ── 4단계 주소 연동 (모의 중계 서버) ──
+  await ev(`location.hash = "#/settings"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("연결 확인"); await T.sleep(800);`);
+  r = await ev(`return document.querySelector("main").innerText;`);
+  expect("설정: 중계 서버 연결 확인(모의 자료 표시)", r.includes("연결됨") && r.includes("모의 자료"), r.slice(0, 300));
+  await shot("13-settings");
+  await ev(`location.hash = "#/"; await T.sleep(400); await T.click("새 사건"); await T.sleep(400); await T.type("대상명", "주소 연동 시험");
+    const d = T.field("화재일").querySelector("input"); d.value = "2026-12-23"; d.dispatchEvent(new Event("change", { bubbles: true })); await T.sleep(100);
+    await T.click("🔍 조회"); await T.sleep(200);
+    const q = document.querySelector(".sheet .search"); q.value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800);
+    document.querySelector(".sheet .list .row").click(); await T.sleep(1200);`);
+  r = await ev(`return document.querySelector(".card.site")?.innerText ?? "(없음)";`);
+  expect("주소 조회 → 건축물대장 101동·철근콘크리트·지상15층·경과 16년", r.includes("101동 · 공동주택(아파트)") && r.includes("지상 15층") && r.includes("경과연수 16년"), r);
+  await shot("14-site");
+  await ev(`await T.click("건물 항목에 적용"); await T.sleep(600);`);
+  r = await ev(`return document.querySelector(".sheet .list .row")?.innerText ?? "";`);
+  expect("별표4 첫 후보: 아파트 초고층형", r.includes("아파트") && r.includes("초고층형"), r);
+  await shot("15-candidates");
+  await ev(`document.querySelector(".sheet .list .row").click(); await T.sleep(600); await T.page("size"); await T.type("소실면적", "66"); await T.page("loss"); await T.loss("40%"); await T.page("check");`);
+  r = await ev(`return T.result();`);
+  // 별표4 아파트 초고층형(1) 921천원/㎡, 내용연수 50, 경과 16 → 잔가율 74.4%
+  expect("건물: 921 × 66 × 74.4% × 40% = 18,090", r.includes("74.4%") && r.includes("18,090"), r);
+  await ev(`await T.finish(); await T.step("info"); await T.click("호 전유면적"); await T.sleep(200);
+    const hoI = T.field("호").querySelector("input"); hoI.value = "1203"; await T.click("조회", document.querySelector(".sheet")); await T.sleep(800);`);
+  await ev(`await T.click("㎡당 주택가격"); await T.sleep(1200);`);
+  r = await ev(`return document.querySelector(".card.site").innerText;`);
+  expect("전유면적 84.97㎡ · ㎡당 주택가격 511만원(같은 단지 3건)", r.includes("84.97㎡") && r.includes("511만원") && r.includes("같은 단지 3건"), r);
+  await ev(`await T.click("공시지가(참고)"); await T.sleep(800);`);
+  r = await ev(`return document.querySelector(".card.site").innerText;`);
+  expect("공시지가 2,350,000원/㎡ (참고)", r.includes("2,350,000원/㎡"), r);
+  await shot("16-site-full");
+  await ev(`await T.click("가재도구에 적용"); await T.sleep(600); await T.page("house"); await T.click("중", T.field("가재 상태(수량·가격)")); await T.type("거주인원", "3");`);
+  r = await ev(`return [T.field("㎡당 주택가격").querySelector("input").value, T.field("주택면적").querySelector("input").value, T.field("주택종류").querySelector("select").selectedOptions[0].textContent].join(" | ");`);
+  await ev(`await T.page("loss"); await T.loss("100%"); await T.page("check");`);
+  r += " | " + await ev(`return T.result();`);
+  expect("가재도구: 주택가격 511·면적 84.97·아파트 자동 입력", r.startsWith("511 | 84.97 | 아파트") && r.includes("천원"), r);
+  await ev(`await T.finish(); location.hash = T.base() + "/report"; await T.sleep(700);`);
+  r = await ev(`return document.querySelector(".paper").innerText;`);
+  expect("조사서: 건축물 현황·근거(건축물대장·실거래가)·공시지가 참고", r.includes("건축물 현황") && r.includes("근거: 건축물대장") && r.includes("근거: 주택가격 ㎡당 511만원") && r.includes("개별공시지가(참고)"), r.slice(0, 600));
+  await shot("17-report-site");
+
+  // ── 5단계 사진 시가조사표 (모의 AI·쇼핑 응답) ──
+  await send("Page.setInterceptFileChooserDialog", { enabled: true });
+  await ev(`await T.step("householdGoods"); await T.click("+ 가재도구 추가"); await T.sleep(400);
+    await T.click("개별(별표10)"); await T.sleep(200); await T.page("price"); await T.click("사진으로 찾기");`);
+  await giveFile();
+  r = await ev(`return document.querySelector(".sheet")?.innerText ?? "(없음)";`);
+  expect("사진 → 보내기 전 알림·동의(보내는 것·보내지 않는 것)", r.includes("사진을 AI로 보내기 전에") && r.includes("보내지 않는 것") && r.includes("위치정보 제거"), r);
+  await shot("18-consent");
+  await ev(`document.querySelector(".sheet label.check input").click(); await T.click("동의하고 보내기"); await T.sleep(1500);`);
+  r = await ev(`return document.querySelector(".sheet")?.innerText ?? "(없음)";`);
+  expect("AI 식별 결과: 양문형 냉장고 830ℓ → 별표10 첫 후보 양문형냉장고 801~910ℓ", r.includes("양문형 냉장고") && r.includes("모의 응답") && r.indexOf("양문형냉장고 801 ~ 910ℓ") > -1 && r.indexOf("양문형냉장고 801 ~ 910ℓ") < r.indexOf("업소용"), r.slice(0, 500));
+  await shot("19-ai-result");
+  await ev(`document.querySelector(".sheet .list .row").click(); await T.sleep(500);
+    window.V = [T.field("재구입비(1개)").querySelector("input").value];
+    await T.page("age"); await T.type("경과연수", "3"); V.push(T.field("내용연수").querySelector("input").value);
+    await T.page("price"); V.push(document.querySelector(".psrc .seg .on")?.textContent, "", T.field("규격·형식").querySelector("input").value);
+    await T.page("what"); await T.sleep(300); V[3] = document.querySelectorAll(".photos .thumb").length;`);
+  await shot("20-item-photo");
+  await ev(`await T.page("loss"); await T.loss("100%"); await T.page("check");`);
+  r = await ev(`return [...V, T.result()].join(" | ");`);
+  // 2,179천원 × (1-0.8×3/6 = 60%) × 100% = 1,307.4 → 1,307
+  expect("후보 적용: 2,179천원·내용연수 6·근거 시가조사표·사진 1장 → 1,307천원", r.startsWith("2179 | 6 | 시가조사표 | 1 | 양문형냉장고 801 ~ 910ℓ / 예시전자") && r.includes("1,307"), r);
+  await ev(`await T.finish(); await T.click("+ 가재도구 추가"); await T.sleep(400);
+    await T.click("개별(별표10)"); await T.sleep(200); await T.page("price"); await T.click("사진으로 찾기");`);
+  await giveFile();
+  await ev(`await T.sleep(1200); await T.click("표에 없음·쇼핑 검색", document.querySelector(".sheet")); await T.sleep(300); await T.click("가격 목록 받기"); await T.sleep(800);
+    const rows = document.querySelectorAll(".sheet .list .row"); rows[0].click(); rows[1].click(); await T.sleep(100);`);
+  r = await ev(`return [document.querySelector(".sheet").innerText.includes("사진을 AI로") ? "다시 물음" : "동의 기억", T.field("조사자 확인가(1개)").querySelector("input").value, T.field("확인 출처").querySelector("input").value, [...document.querySelectorAll(".sheet .field")].find((f) => f.querySelector(".lbl")?.textContent === "내용연수").querySelector("input").value].join(" | ");`);
+  expect("쇼핑 검색: 2건 중앙값 2,020천원·출처·유사품 내용연수 6", r.startsWith("동의 기억 | 2020 | 네이버 쇼핑") && r.endsWith(" | 6"), r);
+  await shot("21-shop");
+  await ev(`await T.click("이 값으로 넣기"); await T.sleep(400);
+    window.V = [T.field("재구입비(1개)").querySelector("input").value, document.querySelector(".psrc .seg .on")?.textContent, document.querySelector(".src")?.textContent];
+    await T.page("age"); await T.type("경과연수", "1"); await T.page("loss"); await T.loss("100%"); await T.page("check");`);
+  r = await ev(`return [...V, T.result()].join(" | ");`);
+  expect("조사자 확인가 적용: 2,020천원·근거 조사자 확인가", r.startsWith("2020 | 조사자 확인가 | 📖 조사자 확인가 2,020천원 — 네이버 쇼핑"), r);
+  await ev(`await T.finish(); location.hash = T.base() + "/report"; await T.sleep(700);`);
+  r = await ev(`return document.querySelector(".paper").innerText;`);
+  expect("조사서: 재구입비 근거 종류·조회일·AI 참고·현장사진 장수·조사자 확인가", r.includes("재구입비 근거 종류: 시가조사표 (조회일") && r.includes("사진 식별(AI 참고") && r.includes("현장사진 1장") && r.includes("재구입비 근거 종류: 조사자 확인가") && r.includes("내용연수 근거: 별표10 유사품"), r.slice(r.indexOf("가재도구"), r.indexOf("가재도구") + 900));
+  await shot("22-report-photo");
+
+  // ── 6단계 시범 운영 비교 ──
+  await ev(`location.hash = location.hash.replace("/report", "/trial"); await T.sleep(600);
+    window.ROW = (label) => [...document.querySelectorAll(".trow")].find((r) => r.querySelector("strong").textContent === label);
+    window.APPV = (label) => Number(ROW(label).querySelector(".appv span").textContent.replace(/,/g, ""));
+    const set = async (label, v) => { const i = ROW(label).querySelector("input"); i.value = String(v); i.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(80); };
+    await set("[1] 건물", APPV("[1] 건물") - 10); await set("[10] 총 피해액", APPV("[10] 총 피해액"));`);
+  r = await ev(`return [document.querySelector(".trial-head").innerText, ROW("[1] 건물").querySelector(".badge").textContent, ROW("[10] 총 피해액").querySelector(".badge").textContent].join(" | ");`);
+  expect("시범 운영: [1] 10천원 차이·총액 일치·원인 미기재 경고", r.includes("일치 1 / 비교 2줄") && r.includes("원인을 고르지 않은 줄: [1] 건물") && r.includes("+10천원") && r.endsWith("| 일치"), r);
+  await shot("23-trial");
+  await ev(`await T.click("단가 선택", ROW("[1] 건물")); await T.type("현장 입력 소요", "7"); [...document.querySelectorAll("label.check")].find((l) => l.textContent.includes("주소 조회")).querySelector("input").click(); await T.sleep(100);`);
+  r = await ev(`return document.querySelector(".trial-head").innerText;`);
+  expect("원인 고르면 경고 사라짐", !r.includes("원인을 고르지 않은 줄") && !r.includes("null"), r);
+  await ev(`await T.click("전체 결과"); await T.sleep(600);`);
+  r = await ev(`return document.querySelector("main").innerText;`);
+  expect("시범 운영 결과: 비교 1건·총액 일치·원인 '단가 선택'·입력 7분·주소 조회 1", r.includes("1 / 1건") && r.includes("단가 선택") && r.includes("7분 (1건)") && r.includes("1 / 0건") && r.includes("총액 일치"), r.slice(0, 600));
+  await shot("24-trial-all");
+
+  // 서비스워커
+  const sw = await ev(`await T.sleep(500); return !!(navigator.serviceWorker && navigator.serviceWorker.controller || (await navigator.serviceWorker.getRegistration()));`);
+  expect("서비스워커 등록", sw, String(sw));
+} catch (e) {
+  checks.push({ name: "실행", ok: false, detail: e.message }); console.log("✗ 실행 오류:", e.message);
+} finally {
+  for (const p of problems) console.log("!", p);
+  const failed = checks.filter((c) => !c.ok).length + problems.length;
+  console.log(failed ? `\n문제 ${failed}건` : "\n화면 점검 통과");
+  try { ws?.close(); } catch {}
+  proc.kill();
+  relayProc.kill();
+  process.exitCode = failed ? 1 : 0;
+}

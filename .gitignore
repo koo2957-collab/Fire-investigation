@@ -1,0 +1,5 @@
+node_modules/
+*.pdf
+.dev.vars
+.env*
+.wrangler/

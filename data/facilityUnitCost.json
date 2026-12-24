@@ -1,0 +1,2870 @@
+{
+ "_source": "2026 화재피해액 산정매뉴얼 부록 [별표 5] 부대설비 재설비비 단가표 (출전: 한국화재보험협회 특수건물 보험가액 평가기준표 내 부대설비, 한국감정원 건물신축단가표)",
+ "_note": "표마다 (예시) 표기. 값은 [下, 中, 上]. null은 원문 \"-\"(해당 없음). ambiguous=true는 원문 행의 칸 수가 모자라 어느 열이 비었는지 불분명한 행 — 화면에서 직접 입력하게 한다",
+ "_usage": "실질적·구체적 방식: 단위당 단가 × 피해단위 × [1-(0.8×경과연수/내용연수)] × 손해율(표3-6). 내용연수는 별표4 건물 내용연수. 품질·규격·제작사에 따라 보정",
+ "electric": {
+  "fireDetectionBroadcastTV": {
+   "_title": "1) P형 화재탐지설비, 방송설비, TV공시청 설비",
+   "_unit": "천원/㎡",
+   "columns": [
+    "pTypeFireDetection",
+    "broadcast",
+    "tvAntenna"
+   ],
+   "rows": [
+    {
+     "use": "일반주택, 고급주택",
+     "pTypeFireDetection": null,
+     "broadcast": null,
+     "tvAntenna": [
+      2,
+      5,
+      8
+     ]
+    },
+    {
+     "use": "아파트",
+     "pTypeFireDetection": [
+      6,
+      9.5,
+      13
+     ],
+     "broadcast": [
+      1,
+      2.5,
+      4
+     ],
+     "tvAntenna": [
+      2,
+      4.5,
+      7
+     ]
+    },
+    {
+     "use": "연립주택",
+     "pTypeFireDetection": [
+      3,
+      4.5,
+      6
+     ],
+     "broadcast": null,
+     "tvAntenna": [
+      2.8,
+      3.2,
+      3.5
+     ]
+    },
+    {
+     "use": "점포 및 상가",
+     "pTypeFireDetection": [
+      4,
+      6,
+      8
+     ],
+     "broadcast": [
+      3,
+      3.3,
+      3.5
+     ],
+     "tvAntenna": [
+      1.5,
+      2.8,
+      4
+     ]
+    },
+    {
+     "use": "일반목욕탕, 대중사우나, 사우나",
+     "pTypeFireDetection": [
+      4,
+      4.8,
+      5.5
+     ],
+     "broadcast": [
+      2.5,
+      2.8,
+      3
+     ],
+     "tvAntenna": [
+      2,
+      2.3,
+      2.6
+     ]
+    },
+    {
+     "use": "일반창고",
+     "pTypeFireDetection": [
+      6,
+      8,
+      10
+     ],
+     "broadcast": [
+      2,
+      2.5,
+      3
+     ],
+     "tvAntenna": null
+    },
+    {
+     "use": "저온 및 냉동 창고",
+     "pTypeFireDetection": [
+      2.5,
+      3.3,
+      4
+     ],
+     "broadcast": [
+      1,
+      1.1,
+      1.2
+     ],
+     "tvAntenna": null
+    },
+    {
+     "use": "일반공장, 냉동공장",
+     "pTypeFireDetection": [
+      6,
+      8,
+      10
+     ],
+     "broadcast": [
+      1.5,
+      2.8,
+      4
+     ],
+     "tvAntenna": null
+    },
+    {
+     "use": "반도체공장",
+     "pTypeFireDetection": [
+      13,
+      15.5,
+      18
+     ],
+     "broadcast": [
+      12,
+      13.5,
+      15
+     ],
+     "tvAntenna": [
+      1.5,
+      2,
+      2.5
+     ]
+    },
+    {
+     "use": "아파트형 공장",
+     "pTypeFireDetection": [
+      3,
+      3.3,
+      3.5
+     ],
+     "broadcast": [
+      1.7,
+      2.1,
+      2.5
+     ],
+     "tvAntenna": null
+    },
+    {
+     "use": "여관",
+     "pTypeFireDetection": [
+      9,
+      10.3,
+      11.5
+     ],
+     "broadcast": [
+      3.5,
+      4,
+      4.5
+     ],
+     "tvAntenna": [
+      3,
+      5,
+      7
+     ]
+    },
+    {
+     "use": "호텔",
+     "pTypeFireDetection": [
+      13,
+      15.5,
+      18
+     ],
+     "broadcast": [
+      3,
+      4.5,
+      6
+     ],
+     "tvAntenna": [
+      5,
+      9,
+      13
+     ]
+    },
+    {
+     "use": "콘도미니엄",
+     "pTypeFireDetection": [
+      7.5,
+      8,
+      8.5
+     ],
+     "broadcast": [
+      4,
+      4.5,
+      5
+     ],
+     "tvAntenna": [
+      1.7,
+      2.1,
+      2.5
+     ]
+    },
+    {
+     "use": "사무실, 오피스텔",
+     "pTypeFireDetection": [
+      9,
+      10.5,
+      12
+     ],
+     "broadcast": [
+      3,
+      4.5,
+      6
+     ],
+     "tvAntenna": [
+      3,
+      4.5,
+      6
+     ]
+    },
+    {
+     "use": "백화점",
+     "pTypeFireDetection": [
+      7,
+      8.5,
+      10
+     ],
+     "broadcast": [
+      5,
+      5.5,
+      6
+     ],
+     "tvAntenna": [
+      1.2,
+      1.9,
+      2.5
+     ]
+    },
+    {
+     "use": "레저시설",
+     "pTypeFireDetection": [
+      7,
+      8.5,
+      10
+     ],
+     "broadcast": [
+      2.5,
+      3,
+      3.5
+     ],
+     "tvAntenna": [
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "use": "수영장",
+     "pTypeFireDetection": [
+      5,
+      6,
+      6.5
+     ],
+     "broadcast": [
+      2.5,
+      2.8,
+      3
+     ],
+     "tvAntenna": null
+    },
+    {
+     "use": "볼링장",
+     "pTypeFireDetection": [
+      5,
+      6,
+      7
+     ],
+     "broadcast": [
+      2.5,
+      2.8,
+      3
+     ],
+     "tvAntenna": null
+    },
+    {
+     "use": "병원",
+     "pTypeFireDetection": [
+      8,
+      9.5,
+      11
+     ],
+     "broadcast": [
+      3,
+      4.5,
+      6
+     ],
+     "tvAntenna": [
+      1.5,
+      2,
+      2.5
+     ]
+    },
+    {
+     "use": "예식장",
+     "pTypeFireDetection": [
+      5,
+      5.8,
+      6.5
+     ],
+     "broadcast": [
+      12,
+      17,
+      22
+     ],
+     "tvAntenna": [
+      1,
+      1.6,
+      2.2
+     ]
+    },
+    {
+     "use": "학교",
+     "pTypeFireDetection": [
+      5,
+      6,
+      7
+     ],
+     "broadcast": [
+      7,
+      7.5,
+      8
+     ],
+     "tvAntenna": [
+      3.5,
+      5.8,
+      8
+     ]
+    },
+    {
+     "use": "체육관",
+     "pTypeFireDetection": [
+      7,
+      8.5,
+      10
+     ],
+     "broadcast": [
+      4.5,
+      5,
+      5.5
+     ],
+     "tvAntenna": [
+      1.5,
+      2.3,
+      3
+     ]
+    },
+    {
+     "use": "주유소",
+     "pTypeFireDetection": [
+      7,
+      7.5,
+      8
+     ],
+     "broadcast": [
+      2.4,
+      2.6,
+      2.7
+     ],
+     "tvAntenna": null
+    },
+    {
+     "use": "주차빌딩",
+     "pTypeFireDetection": [
+      11,
+      12.5,
+      14
+     ],
+     "broadcast": [
+      3,
+      3.5,
+      4
+     ],
+     "tvAntenna": [
+      1,
+      1.5,
+      2
+     ]
+    },
+    {
+     "use": "기숙사",
+     "pTypeFireDetection": [
+      4.5,
+      5.3,
+      7
+     ],
+     "broadcast": [
+      6,
+      6.5,
+      7
+     ],
+     "tvAntenna": [
+      4,
+      6,
+      8
+     ]
+    },
+    {
+     "use": "공공청사",
+     "pTypeFireDetection": [
+      9,
+      11,
+      13
+     ],
+     "broadcast": [
+      2,
+      3,
+      4
+     ],
+     "tvAntenna": [
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "use": "교회",
+     "pTypeFireDetection": [
+      8.5,
+      12.8,
+      17
+     ],
+     "broadcast": [
+      7,
+      9.5,
+      12
+     ],
+     "tvAntenna": [
+      2,
+      4,
+      6
+     ]
+    },
+    {
+     "use": "유치원",
+     "pTypeFireDetection": [
+      4,
+      5.3,
+      6.5
+     ],
+     "broadcast": [
+      4,
+      5,
+      6
+     ],
+     "tvAntenna": [
+      2.5,
+      3.8,
+      5
+     ]
+    }
+   ]
+  },
+  "lightningDataHA": {
+   "_title": "2) 피뢰침설비, DATA설비, H/A설비",
+   "_unit": "천원/㎡",
+   "columns": [
+    "lightningRod",
+    "data",
+    "homeAutomation"
+   ],
+   "rows": [
+    {
+     "use": "일반주택, 고급주택",
+     "lightningRod": null,
+     "data": [
+      6,
+      7.5,
+      9
+     ],
+     "homeAutomation": [
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "use": "아파트",
+     "lightningRod": null,
+     "data": [
+      8,
+      14,
+      20
+     ],
+     "homeAutomation": [
+      4,
+      5.5,
+      7
+     ]
+    },
+    {
+     "use": "연립주택",
+     "lightningRod": null,
+     "data": [
+      2,
+      2.5,
+      3
+     ],
+     "homeAutomation": [
+      2.5,
+      4.25,
+      6
+     ]
+    },
+    {
+     "use": "점포 및 상가",
+     "lightningRod": null,
+     "data": [
+      4,
+      6.5,
+      9
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "일반목욕탕, 대중사우나, 사우나",
+     "lightningRod": null,
+     "data": [
+      1.5,
+      2.25,
+      3
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "일반창고",
+     "lightningRod": null,
+     "data": null,
+     "homeAutomation": null
+    },
+    {
+     "use": "저온 및 냉동 창고",
+     "lightningRod": [
+      1,
+      1.2,
+      1.4
+     ],
+     "data": null,
+     "homeAutomation": null
+    },
+    {
+     "use": "일반공장, 냉동공장",
+     "lightningRod": null,
+     "data": [
+      3,
+      4.5,
+      6
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "반도체공장",
+     "lightningRod": [
+      0.8,
+      1.05,
+      1.3
+     ],
+     "data": [
+      1.5,
+      2,
+      2.5
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "아파트형 공장",
+     "lightningRod": null,
+     "data": [
+      2.5,
+      4.25,
+      6
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "여관",
+     "lightningRod": [
+      1,
+      1.1,
+      1.2
+     ],
+     "data": [
+      3,
+      5.5,
+      8
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "호텔",
+     "lightningRod": null,
+     "data": [
+      10,
+      20,
+      30
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "콘도미니엄",
+     "lightningRod": null,
+     "data": [
+      3,
+      5,
+      7
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "사무실, 오피스텔",
+     "lightningRod": null,
+     "data": [
+      6.5,
+      9.75,
+      13
+     ],
+     "homeAutomation": [
+      8,
+      14,
+      20
+     ]
+    },
+    {
+     "use": "백화점",
+     "lightningRod": null,
+     "data": [
+      3,
+      4,
+      5
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "레저시설",
+     "lightningRod": null,
+     "data": [
+      6,
+      8,
+      10
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "수영장",
+     "lightningRod": null,
+     "data": null,
+     "homeAutomation": null
+    },
+    {
+     "use": "볼링장",
+     "lightningRod": null,
+     "data": null,
+     "homeAutomation": null
+    },
+    {
+     "use": "병원",
+     "lightningRod": [
+      0.8,
+      1.15,
+      1.5
+     ],
+     "data": [
+      6,
+      8,
+      10
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "예식장",
+     "lightningRod": null,
+     "data": null,
+     "homeAutomation": null,
+     "ambiguous": true
+    },
+    {
+     "use": "학교",
+     "lightningRod": null,
+     "data": [
+      5,
+      9,
+      13
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "체육관",
+     "lightningRod": null,
+     "data": [
+      6,
+      8,
+      10
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "주유소",
+     "lightningRod": [
+      0.9,
+      0.95,
+      1
+     ],
+     "data": null,
+     "homeAutomation": null
+    },
+    {
+     "use": "주차빌딩",
+     "lightningRod": null,
+     "data": null,
+     "homeAutomation": null
+    },
+    {
+     "use": "기숙사",
+     "lightningRod": null,
+     "data": [
+      7.5,
+      10.5,
+      13.5
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "공공청사",
+     "lightningRod": [
+      0.4,
+      0.6,
+      0.8
+     ],
+     "data": [
+      10,
+      15,
+      20
+     ],
+     "homeAutomation": null
+    },
+    {
+     "use": "교회",
+     "lightningRod": [
+      0.9,
+      1.05,
+      1.2
+     ],
+     "data": null,
+     "homeAutomation": null
+    },
+    {
+     "use": "유치원",
+     "lightningRod": null,
+     "data": [
+      3.5,
+      4.5,
+      5.5
+     ],
+     "homeAutomation": null
+    }
+   ]
+  },
+  "rTypeFireDetection": {
+   "_title": "R형 화재탐지설비",
+   "_unit": "천원/㎡",
+   "_note": "원문 머리글은 下·中·上이나 값은 P형 화재탐지설비 中 단가의 2배(간이형)·3배(일체복합형)·4배(외국제품)임을 확인(예: 아파트 P형 中 9.5 → 19/28.5/38). 원문 단위 표기는 (천원)이나 P형과 같은 ㎡당 단가",
+   "rows": [
+    {
+     "use": "일반주택, 고급주택",
+     "simple2x": null,
+     "integrated3x": null,
+     "foreign4x": null
+    },
+    {
+     "use": "아파트",
+     "simple2x": 19,
+     "integrated3x": 28.5,
+     "foreign4x": 38
+    },
+    {
+     "use": "연립주택",
+     "simple2x": 9,
+     "integrated3x": 13.5,
+     "foreign4x": 18
+    },
+    {
+     "use": "점포 및 상가",
+     "simple2x": 12,
+     "integrated3x": 18,
+     "foreign4x": 24
+    },
+    {
+     "use": "일반목욕탕, 대중사우나, 사우나",
+     "simple2x": 9.6,
+     "integrated3x": 14.4,
+     "foreign4x": 19.2
+    },
+    {
+     "use": "일반창고",
+     "simple2x": 16,
+     "integrated3x": 24,
+     "foreign4x": 32
+    },
+    {
+     "use": "저온 및 냉동창고",
+     "simple2x": 6.6,
+     "integrated3x": 9.9,
+     "foreign4x": 13.2
+    },
+    {
+     "use": "일반공장, 냉동공장",
+     "simple2x": 16,
+     "integrated3x": 24,
+     "foreign4x": 32
+    },
+    {
+     "use": "반도체공장",
+     "simple2x": 31,
+     "integrated3x": 46.5,
+     "foreign4x": 62
+    },
+    {
+     "use": "아파트형 공장",
+     "simple2x": 6.6,
+     "integrated3x": 9.9,
+     "foreign4x": 13.2
+    },
+    {
+     "use": "여관",
+     "simple2x": 20.6,
+     "integrated3x": 30.9,
+     "foreign4x": 41.2
+    },
+    {
+     "use": "호텔",
+     "simple2x": 31,
+     "integrated3x": 46.5,
+     "foreign4x": 62
+    },
+    {
+     "use": "콘도미니엄",
+     "simple2x": 16,
+     "integrated3x": 24,
+     "foreign4x": 32
+    },
+    {
+     "use": "사무실, 오피스텔",
+     "simple2x": 21,
+     "integrated3x": 31.5,
+     "foreign4x": 42
+    },
+    {
+     "use": "백화점",
+     "simple2x": 17,
+     "integrated3x": 25.5,
+     "foreign4x": 34
+    },
+    {
+     "use": "레저시설",
+     "simple2x": 17,
+     "integrated3x": 25.5,
+     "foreign4x": 34
+    },
+    {
+     "use": "수영장",
+     "simple2x": 12,
+     "integrated3x": 18,
+     "foreign4x": 24
+    },
+    {
+     "use": "볼링장",
+     "simple2x": 12,
+     "integrated3x": 18,
+     "foreign4x": 24
+    },
+    {
+     "use": "병원",
+     "simple2x": 19,
+     "integrated3x": 28.5,
+     "foreign4x": 38
+    },
+    {
+     "use": "예식장",
+     "simple2x": 11.6,
+     "integrated3x": 17.4,
+     "foreign4x": 23.2
+    },
+    {
+     "use": "학교",
+     "simple2x": 12,
+     "integrated3x": 18,
+     "foreign4x": 24
+    },
+    {
+     "use": "체육관",
+     "simple2x": 17,
+     "integrated3x": 25.5,
+     "foreign4x": 34
+    },
+    {
+     "use": "주유소",
+     "simple2x": 15,
+     "integrated3x": 22.5,
+     "foreign4x": 30
+    },
+    {
+     "use": "주차빌딩",
+     "simple2x": 25,
+     "integrated3x": 37.5,
+     "foreign4x": 50
+    },
+    {
+     "use": "기숙사",
+     "simple2x": 10.6,
+     "integrated3x": 15.9,
+     "foreign4x": 21.2
+    },
+    {
+     "use": "공공청사",
+     "simple2x": 22,
+     "integrated3x": 33,
+     "foreign4x": 44
+    },
+    {
+     "use": "교회",
+     "simple2x": 25.6,
+     "integrated3x": 38.4,
+     "foreign4x": 51.2
+    },
+    {
+     "use": "유치원",
+     "simple2x": 10.6,
+     "integrated3x": 15.9,
+     "foreign4x": 21.2
+    }
+   ]
+  },
+  "substationEtc": {
+   "_title": "3) 변전설비, 발전설비, 전화교환대설비, 주차관제설비, 플로어닥트, System Box",
+   "_unit": "천원",
+   "items": [
+    {
+     "group": "변전설비",
+     "name": "특고압 정식(1)",
+     "per": "KVA",
+     "values": [
+      150,
+      200,
+      250
+     ]
+    },
+    {
+     "group": "변전설비",
+     "name": "특고압 정식(2)",
+     "per": "KVA",
+     "values": [
+      80,
+      140,
+      200
+     ]
+    },
+    {
+     "group": "변전설비",
+     "name": "특고압 약식, 고압(6.6KV, 3.3KV)",
+     "per": "KVA",
+     "values": [
+      80,
+      130,
+      180
+     ]
+    },
+    {
+     "group": "발전설비",
+     "name": "디젤엔진 발전기",
+     "per": "Kw",
+     "values": [
+      120,
+      160,
+      200
+     ]
+    },
+    {
+     "group": "발전설비",
+     "name": "가스 발전기",
+     "per": "Kw",
+     "values": [
+      500,
+      625,
+      750
+     ]
+    },
+    {
+     "group": "전화교환대설비",
+     "name": "기계식",
+     "per": "회선",
+     "values": [
+      235,
+      263,
+      290
+     ]
+    },
+    {
+     "group": "전화교환대설비",
+     "name": "자동전자식",
+     "per": "회선",
+     "values": [
+      150,
+      225,
+      300
+     ]
+    },
+    {
+     "group": "주차관제설비",
+     "name": "유인계산",
+     "per": "SET",
+     "values": [
+      3000,
+      4500,
+      6000
+     ]
+    },
+    {
+     "group": "주차관제설비",
+     "name": "무인계산",
+     "per": "SET",
+     "values": [
+      22000,
+      29500,
+      35000
+     ]
+    },
+    {
+     "group": "주차관제설비",
+     "name": "신호설비시(주차바닥면적기준)",
+     "per": "㎡",
+     "values": [
+      5,
+      6,
+      7
+     ]
+    },
+    {
+     "group": "플로어닥트설비",
+     "name": "전화, 전열설비, 플로어닥트 배선 시(설치바닥면적기준)",
+     "per": "㎡",
+     "values": [
+      30,
+      39,
+      48
+     ]
+    },
+    {
+     "group": "System Box설비",
+     "name": "전화, 전열설비, System Box 설치배선 시(설치바닥면적 기준)",
+     "per": "㎡",
+     "values": [
+      25,
+      28.5,
+      32
+     ]
+    }
+   ]
+  },
+  "notes": [
+   "전자식 피뢰침 4,500,000~8,000,000원/set, XIT/DAD 접지봉 5,000,000~6,000,000원/set 보정 가능",
+   "CATV HEAD END 14,000,000~21,000,000원/set, 위성안테나 400,000~600,000원/set 보정 가능",
+   "중고품 설치 시 감가하여 보정"
+  ]
+ },
+ "fireSuppression": {
+  "_title": "2. 소화설비",
+  "_unit": "천원",
+  "items": [
+   {
+    "name": "옥내소화전설비",
+    "per": "개소",
+    "values": [
+     3000,
+     3500,
+     4000
+    ]
+   },
+   {
+    "name": "스프링클러설비",
+    "per": "헤드",
+    "values": [
+     140,
+     155,
+     170
+    ]
+   },
+   {
+    "name": "연결살수설비",
+    "per": "헤드",
+    "values": [
+     220,
+     250,
+     280
+    ]
+   },
+   {
+    "name": "포소화설비(분말 포함)",
+    "per": "헤드",
+    "values": [
+     200,
+     235,
+     270
+    ]
+   },
+   {
+    "name": "하론가스소화설비 용기(68ℓ/50kg)",
+    "per": "병",
+    "values": [
+     2700,
+     3050,
+     3400
+    ]
+   },
+   {
+    "name": "청정약제소화설비",
+    "per": "병",
+    "values": [
+     2400,
+     2800,
+     3200
+    ]
+   },
+   {
+    "name": "CO₂ 가스소화설비 용기(68ℓ/45kg)",
+    "per": "병",
+    "values": [
+     500,
+     550,
+     600
+    ]
+   },
+   {
+    "name": "FE-13(200Lb/50kg)",
+    "per": "병",
+    "values": [
+     3100,
+     3500,
+     3900
+    ]
+   },
+   {
+    "name": "FM-200(68Lb/50kg)",
+    "per": "병",
+    "values": [
+     4000,
+     5000,
+     6000
+    ]
+   },
+   {
+    "name": "INERGEN(90L)",
+    "per": "병",
+    "values": [
+     2500,
+     2750,
+     3000
+    ]
+   },
+   {
+    "name": "NAFS-Ⅲ(68L/50kg)",
+    "per": "병",
+    "values": [
+     2500,
+     3000,
+     3500
+    ]
+   }
+  ]
+ },
+ "sanitary": {
+  "_title": "3. 위생설비, 급배수, 급탕설비",
+  "_unit": "천원/㎡",
+  "_note": "① 급탕 설치(급배수+급탕), ② 급탕 미설치. 위생기구·위생배관·장비 포함, 품질에 따라 차등",
+  "rows": [
+   {
+    "use": "일반주택",
+    "withHotWater": [
+     40,
+     48,
+     55
+    ],
+    "withoutHotWater": [
+     26,
+     31,
+     35
+    ]
+   },
+   {
+    "use": "고급주택",
+    "withHotWater": [
+     65,
+     80,
+     95
+    ],
+    "withoutHotWater": [
+     42,
+     52,
+     61
+    ]
+   },
+   {
+    "use": "아파트",
+    "withHotWater": [
+     40,
+     55,
+     70
+    ],
+    "withoutHotWater": [
+     26,
+     35,
+     45
+    ]
+   },
+   {
+    "use": "다세대, 연립주택, 기숙사",
+    "withHotWater": [
+     40,
+     50,
+     60
+    ],
+    "withoutHotWater": [
+     26,
+     33,
+     39
+    ]
+   },
+   {
+    "use": "사무실(5층 이하), 점포 및 상가, 예식장",
+    "withHotWater": [
+     30,
+     35,
+     40
+    ],
+    "withoutHotWater": [
+     19,
+     22,
+     26
+    ]
+   },
+   {
+    "use": "창고, 공장, 아파트형공장, 반도체공장",
+    "withHotWater": [
+     10,
+     15,
+     20
+    ],
+    "withoutHotWater": [
+     7,
+     10,
+     13
+    ]
+   },
+   {
+    "use": "저온창고, 냉동창고, 냉동공장",
+    "withHotWater": [
+     15,
+     20,
+     25
+    ],
+    "withoutHotWater": [
+     9,
+     13,
+     16
+    ]
+   },
+   {
+    "use": "사우나",
+    "withHotWater": [
+     60,
+     75,
+     90
+    ],
+    "withoutHotWater": [
+     39,
+     49,
+     59
+    ]
+   },
+   {
+    "use": "호텔",
+    "withHotWater": [
+     50,
+     65,
+     80
+    ],
+    "withoutHotWater": [
+     33,
+     42,
+     52
+    ]
+   },
+   {
+    "use": "사무실(6층이상), 오피스텔",
+    "withHotWater": [
+     30,
+     40,
+     50
+    ],
+    "withoutHotWater": [
+     19,
+     26,
+     32
+    ]
+   },
+   {
+    "use": "콘도미니엄, 여관",
+    "withHotWater": [
+     35,
+     45,
+     55
+    ],
+    "withoutHotWater": [
+     22,
+     29,
+     35
+    ]
+   },
+   {
+    "use": "백화점",
+    "withHotWater": [
+     20,
+     30,
+     40
+    ],
+    "withoutHotWater": [
+     13,
+     19,
+     26
+    ]
+   },
+   {
+    "use": "레저시설",
+    "withHotWater": [
+     50,
+     60,
+     70
+    ],
+    "withoutHotWater": [
+     32,
+     39,
+     45
+    ]
+   },
+   {
+    "use": "병원",
+    "withHotWater": [
+     90,
+     100,
+     110
+    ],
+    "withoutHotWater": [
+     58,
+     65,
+     71
+    ]
+   },
+   {
+    "use": "학교",
+    "withHotWater": [
+     20,
+     25,
+     30
+    ],
+    "withoutHotWater": [
+     13,
+     16,
+     20
+    ]
+   },
+   {
+    "use": "주유소",
+    "withHotWater": [
+     10,
+     15,
+     20
+    ],
+    "withoutHotWater": [
+     7,
+     9,
+     13
+    ]
+   },
+   {
+    "use": "일반목욕탕, 대중사우나",
+    "withHotWater": [
+     60,
+     70,
+     80
+    ],
+    "withoutHotWater": [
+     39,
+     46,
+     52
+    ]
+   },
+   {
+    "use": "공공청사",
+    "withHotWater": [
+     20,
+     28,
+     35
+    ],
+    "withoutHotWater": [
+     13,
+     18,
+     23
+    ]
+   },
+   {
+    "use": "교회",
+    "withHotWater": [
+     30,
+     40,
+     50
+    ],
+    "withoutHotWater": [
+     19,
+     26,
+     32
+    ]
+   },
+   {
+    "use": "유치원",
+    "withHotWater": [
+     45,
+     50,
+     55
+    ],
+    "withoutHotWater": [
+     29,
+     32,
+     35
+    ]
+   }
+  ]
+ },
+ "sanitaryByFixtureUnit": {
+  "_title": "위생기구 단위수에 의한 산정 (바닥면적 산정이 곤란한 경미한 설비)",
+  "_unit": "원문 표기 천원/㎡ (위생기구 단위당 단가로 보임 — 확인 필요)",
+  "appliesTo": "일반주택, 고급주택, 아파트, 연립주택, 점포 및 상가, 창고, 공장, 저온 및 냉동창고, 냉동공장, 아파트형 공장, 사무실(5층 이하), 주유소 등",
+  "items": [
+   {
+    "material": "SPP(백강관)",
+    "range": [
+     350,
+     500
+    ]
+   },
+   {
+    "material": "동관",
+    "range": [
+     400,
+     550
+    ]
+   },
+   {
+    "material": "STS(스텐레스스틸관)",
+    "range": [
+     500,
+     600
+    ]
+   }
+  ],
+  "unitCount": {
+   "supplyOnly": {
+    "세면기·소변기·대변기·싱크·욕조(샤워부착 포함)·샤워·비데": 1,
+    "수전류": 0.5
+   },
+   "supplyAndHot": {
+    "세면기·싱크·욕조(샤워부착 포함)·샤워·비데": 2,
+    "혼합수전류": 1
+   },
+   "_note": "위생기구에 부착된 수전은 별도 계산하지 않음"
+  }
+ },
+ "hvac": {
+  "_title": "4. 냉·난방설비",
+  "_unit": "천원/㎡",
+  "coolingHeating": {
+   "_title": "1) 냉난방설비",
+   "columns": [
+    "fanCoil",
+    "duct",
+    "ductAndFanCoil"
+   ],
+   "rows": [
+    {
+     "use": "일반주택",
+     "fanCoil": null,
+     "duct": null,
+     "ductAndFanCoil": null
+    },
+    {
+     "use": "고급주택",
+     "fanCoil": null,
+     "duct": null,
+     "ductAndFanCoil": null
+    },
+    {
+     "use": "아파트",
+     "fanCoil": null,
+     "duct": null,
+     "ductAndFanCoil": null
+    },
+    {
+     "use": "연립주택",
+     "fanCoil": null,
+     "duct": null,
+     "ductAndFanCoil": null
+    },
+    {
+     "use": "점포 및 상가, 예식장, 학교",
+     "fanCoil": [
+      80,
+      87,
+      95
+     ],
+     "duct": [
+      100,
+      110,
+      120
+     ],
+     "ductAndFanCoil": [
+      120,
+      130,
+      140
+     ]
+    },
+    {
+     "use": "일반창고, 일반공장, 반도체공장, 아파트형공장",
+     "fanCoil": [
+      90,
+      95,
+      100
+     ],
+     "duct": [
+      110,
+      130,
+      150
+     ],
+     "ductAndFanCoil": [
+      130,
+      150,
+      170
+     ]
+    },
+    {
+     "use": "저온 및 냉동창고, 냉동공장",
+     "fanCoil": null,
+     "duct": [
+      150,
+      180,
+      210
+     ],
+     "ductAndFanCoil": [
+      150,
+      195,
+      240
+     ]
+    },
+    {
+     "use": "볼링장, 수영장, 사우나, 일반목욕탕, 레저시설",
+     "fanCoil": [
+      80,
+      95,
+      110
+     ],
+     "duct": [
+      100,
+      120,
+      140
+     ],
+     "ductAndFanCoil": [
+      130,
+      145,
+      160
+     ]
+    },
+    {
+     "use": "여관, 기숙사",
+     "fanCoil": [
+      90,
+      100,
+      110
+     ],
+     "duct": [
+      110,
+      120,
+      130
+     ],
+     "ductAndFanCoil": [
+      140,
+      150,
+      160
+     ]
+    },
+    {
+     "use": "콘도미니엄, 호텔, 오피스텔",
+     "fanCoil": [
+      90,
+      95,
+      100
+     ],
+     "duct": [
+      120,
+      130,
+      140
+     ],
+     "ductAndFanCoil": [
+      140,
+      160,
+      180
+     ]
+    },
+    {
+     "use": "사무실, 교회",
+     "fanCoil": [
+      90,
+      100,
+      110
+     ],
+     "duct": [
+      120,
+      130,
+      140
+     ],
+     "ductAndFanCoil": [
+      130,
+      150,
+      170
+     ]
+    },
+    {
+     "use": "백화점",
+     "fanCoil": [
+      110,
+      115,
+      130
+     ],
+     "duct": [
+      130,
+      145,
+      160
+     ],
+     "ductAndFanCoil": [
+      160,
+      180,
+      200
+     ]
+    },
+    {
+     "use": "병원",
+     "fanCoil": [
+      110,
+      125,
+      140
+     ],
+     "duct": [
+      140,
+      165,
+      190
+     ],
+     "ductAndFanCoil": [
+      160,
+      185,
+      210
+     ]
+    }
+   ]
+  },
+  "heating": {
+   "_title": "난방시설",
+   "columns": [
+    "hotWaterOil",
+    "steamOil"
+   ],
+   "rows": [
+    {
+     "use": "일반주택",
+     "hotWaterOil": [
+      50,
+      60,
+      70
+     ],
+     "steamOil": null
+    },
+    {
+     "use": "고급주택",
+     "hotWaterOil": [
+      75,
+      85,
+      95
+     ],
+     "steamOil": null
+    },
+    {
+     "use": "아파트",
+     "hotWaterOil": [
+      30,
+      40,
+      50
+     ],
+     "steamOil": null
+    },
+    {
+     "use": "연립주택",
+     "hotWaterOil": [
+      35,
+      45,
+      55
+     ],
+     "steamOil": null
+    },
+    {
+     "use": "점포 및 상가, 예식장, 학교",
+     "hotWaterOil": [
+      65,
+      72.5,
+      80
+     ],
+     "steamOil": [
+      65,
+      70,
+      75
+     ]
+    },
+    {
+     "use": "일반창고, 일반공장, 반도체공장, 아파트형공장",
+     "hotWaterOil": null,
+     "steamOil": [
+      50,
+      57.5,
+      65
+     ]
+    },
+    {
+     "use": "저온 및 냉동창고, 냉동공장",
+     "hotWaterOil": null,
+     "steamOil": null
+    },
+    {
+     "use": "볼링장, 수영장, 사우나, 일반목욕탕, 레저시설",
+     "hotWaterOil": [
+      50,
+      65,
+      80
+     ],
+     "steamOil": null
+    },
+    {
+     "use": "여관, 기숙사",
+     "hotWaterOil": [
+      60,
+      70,
+      80
+     ],
+     "steamOil": null
+    },
+    {
+     "use": "콘도미니엄, 호텔, 오피스텔",
+     "hotWaterOil": null,
+     "steamOil": null
+    },
+    {
+     "use": "사무실, 교회",
+     "hotWaterOil": [
+      65,
+      70,
+      75
+     ],
+     "steamOil": [
+      70,
+      80,
+      90
+     ]
+    },
+    {
+     "use": "백화점",
+     "hotWaterOil": null,
+     "steamOil": null
+    },
+    {
+     "use": "유치원",
+     "hotWaterOil": [
+      60,
+      65,
+      70
+     ],
+     "steamOil": null
+    },
+    {
+     "use": "병원",
+     "hotWaterOil": [
+      50,
+      75,
+      100
+     ],
+     "steamOil": [
+      60,
+      80,
+      100
+     ]
+    }
+   ]
+  },
+  "solarElectric": {
+   "_title": "2) 태양열(급탕) 및 전기난방설비 — 급탕(태양열) 450ℓ 기준, 난방(축열식 전기온돌)",
+   "values": [
+    70,
+    80,
+    90
+   ]
+  },
+  "heatPump": {
+   "_title": "3) 히트펌프설비",
+   "columns": [
+    "EHP",
+    "GHP"
+   ],
+   "_note": "원문 열 이름 CHP(가스식)는 본문의 GHP",
+   "rows": [
+    {
+     "use": "학교, 유치원",
+     "EHP": [
+      60,
+      75,
+      90
+     ],
+     "GHP": [
+      90,
+      100,
+      110
+     ]
+    },
+    {
+     "use": "점포 및 상가",
+     "EHP": [
+      90,
+      100,
+      110
+     ],
+     "GHP": [
+      110,
+      120,
+      130
+     ]
+    },
+    {
+     "use": "여관, 콘도미니엄, 기숙사",
+     "EHP": [
+      90,
+      105,
+      120
+     ],
+     "GHP": [
+      110,
+      125,
+      140
+     ]
+    },
+    {
+     "use": "사무실",
+     "EHP": [
+      80,
+      95,
+      110
+     ],
+     "GHP": [
+      100,
+      110,
+      120
+     ]
+    },
+    {
+     "use": "교회",
+     "EHP": [
+      100,
+      115,
+      130
+     ],
+     "GHP": [
+      130,
+      140,
+      150
+     ]
+    }
+   ]
+  },
+  "notes": [
+   "단독주택 및 고급주택의 개별난방 가스보일러는 40,000~70,000원/㎡ 보정",
+   "건물에 정착되지 않은 냉난방 설비(Window·Package Type 에어컨, 공기청정기 등)는 제외",
+   "간이난방시설(합성수지호스, 약식 아궁이 보일러)은 보정하지 않음"
+  ]
+ },
+ "transport": {
+  "_title": "5. 승강기 설비",
+  "_unit": "천원/대(set)",
+  "passengerElevator": {
+   "_title": "승객용 승강기(국산 조립품 기준) 단가표(예시)",
+   "_note": "원문 속도 번호가 ②60M/MIN부터 시작(①번 속도는 원문에 없음)",
+   "rows": [
+    {
+     "speed": "60M/MIN",
+     "floors": 6,
+     "capacity": "8인승 550kg",
+     "values": [
+      31000,
+      32000,
+      33000
+     ]
+    },
+    {
+     "speed": "60M/MIN",
+     "floors": 6,
+     "capacity": "11인승 750kg",
+     "values": [
+      32000,
+      33000,
+      34000
+     ]
+    },
+    {
+     "speed": "60M/MIN",
+     "floors": 6,
+     "capacity": "13인승 900kg",
+     "values": [
+      35000,
+      35500,
+      36000
+     ]
+    },
+    {
+     "speed": "60M/MIN",
+     "floors": 6,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      36000,
+      37000,
+      38000
+     ]
+    },
+    {
+     "speed": "60M/MIN",
+     "floors": 10,
+     "capacity": "8인승 550kg",
+     "values": [
+      35000,
+      36500,
+      38000
+     ]
+    },
+    {
+     "speed": "60M/MIN",
+     "floors": 10,
+     "capacity": "11인승 750kg",
+     "values": [
+      38000,
+      38500,
+      39000
+     ]
+    },
+    {
+     "speed": "60M/MIN",
+     "floors": 10,
+     "capacity": "13인승 900kg",
+     "values": [
+      40000,
+      40500,
+      41000
+     ]
+    },
+    {
+     "speed": "60M/MIN",
+     "floors": 10,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      42000,
+      42500,
+      43000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 10,
+     "capacity": "11인승 750kg",
+     "values": [
+      46000,
+      49500,
+      53000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 10,
+     "capacity": "13인승 900kg",
+     "values": [
+      48000,
+      51500,
+      55000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 10,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      50000,
+      53500,
+      57000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 10,
+     "capacity": "17인승 1,150kg",
+     "values": [
+      52000,
+      57500,
+      63000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 15,
+     "capacity": "11인승 750kg",
+     "values": [
+      47000,
+      52500,
+      58000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 15,
+     "capacity": "13인승 900kg",
+     "values": [
+      50000,
+      55000,
+      60000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 15,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      53000,
+      57500,
+      62000
+     ]
+    },
+    {
+     "speed": "90M/MIN",
+     "floors": 15,
+     "capacity": "17인승 1,150kg",
+     "values": [
+      55000,
+      61500,
+      68000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 10,
+     "capacity": "8인승 550kg",
+     "values": [
+      49000,
+      53000,
+      57000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 10,
+     "capacity": "11인승 750kg",
+     "values": [
+      52000,
+      54000,
+      60000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 10,
+     "capacity": "13인승 900kg",
+     "values": [
+      53000,
+      57500,
+      62000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 10,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      55000,
+      59500,
+      64000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 10,
+     "capacity": "17인승 1,150kg",
+     "values": [
+      58000,
+      64000,
+      70000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 15,
+     "capacity": "8인승 550kg",
+     "values": [
+      52000,
+      57000,
+      62000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 15,
+     "capacity": "11인승 750kg",
+     "values": [
+      53000,
+      59000,
+      65000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 15,
+     "capacity": "13인승 900kg",
+     "values": [
+      58000,
+      62500,
+      67000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 15,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      63000,
+      66000,
+      69000
+     ]
+    },
+    {
+     "speed": "105M/MIN",
+     "floors": 15,
+     "capacity": "17인승 1,150kg",
+     "values": [
+      68000,
+      71500,
+      75000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 10,
+     "capacity": "13인승 900kg",
+     "values": [
+      118000,
+      120000,
+      122000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 10,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      120000,
+      122000,
+      124000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 10,
+     "capacity": "17인승 1,150kg",
+     "values": [
+      125000,
+      128000,
+      130000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 10,
+     "capacity": "20인승 1,350kg",
+     "values": [
+      130000,
+      132000,
+      133000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 15,
+     "capacity": "13인승 900kg",
+     "values": [
+      124000,
+      126000,
+      127000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 15,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      125000,
+      127000,
+      129000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 15,
+     "capacity": "17인승 1,150kg",
+     "values": [
+      130000,
+      133000,
+      135000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 15,
+     "capacity": "20인승 1,350kg",
+     "values": [
+      135000,
+      137000,
+      138000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 20,
+     "capacity": "13인승 900kg",
+     "values": [
+      130000,
+      131000,
+      132000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 20,
+     "capacity": "15인승 1,000kg",
+     "values": [
+      131000,
+      133000,
+      134000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 20,
+     "capacity": "17인승 1,150kg",
+     "values": [
+      135000,
+      138000,
+      140000
+     ]
+    },
+    {
+     "speed": "120M/MIN",
+     "floors": 20,
+     "capacity": "20인승 1,350kg",
+     "values": [
+      140000,
+      142000,
+      143000
+     ]
+    }
+   ]
+  },
+  "other": {
+   "_title": "기타 운송설비 단가표(예시)",
+   "_note": "병원용 승강기 10·15층 행은 원문에서 쪽이 바뀌어 주차설비 설명 뒤에 실려 있음",
+   "rows": [
+    {
+     "kind": "화물용승강기 30M/MIN",
+     "floorsOrLength": "3층",
+     "capacity": "750kg",
+     "values": [
+      35000,
+      37500,
+      40000
+     ]
+    },
+    {
+     "kind": "화물용승강기 30M/MIN",
+     "floorsOrLength": "3층",
+     "capacity": "1,000kg",
+     "values": [
+      36000,
+      39500,
+      43000
+     ]
+    },
+    {
+     "kind": "화물용승강기 30M/MIN",
+     "floorsOrLength": "5층",
+     "capacity": "750kg",
+     "values": [
+      37000,
+      41000,
+      44000
+     ]
+    },
+    {
+     "kind": "화물용승강기 30M/MIN",
+     "floorsOrLength": "5층",
+     "capacity": "1,000kg",
+     "values": [
+      38000,
+      42500,
+      47000
+     ]
+    },
+    {
+     "kind": "화물용승강기 30M/MIN",
+     "floorsOrLength": "8층",
+     "capacity": "750kg",
+     "values": [
+      45000,
+      47500,
+      50000
+     ]
+    },
+    {
+     "kind": "화물용승강기 30M/MIN",
+     "floorsOrLength": "8층",
+     "capacity": "1,000kg",
+     "values": [
+      48000,
+      50500,
+      53000
+     ]
+    },
+    {
+     "kind": "화물용승강기 60M/MIN",
+     "floorsOrLength": "3층",
+     "capacity": "750kg",
+     "values": [
+      50000,
+      54000,
+      58000
+     ]
+    },
+    {
+     "kind": "화물용승강기 60M/MIN",
+     "floorsOrLength": "3층",
+     "capacity": "1,000kg",
+     "values": [
+      52000,
+      56500,
+      61000
+     ]
+    },
+    {
+     "kind": "화물용승강기 60M/MIN",
+     "floorsOrLength": "5층",
+     "capacity": "750kg",
+     "values": [
+      53000,
+      57500,
+      62000
+     ]
+    },
+    {
+     "kind": "화물용승강기 60M/MIN",
+     "floorsOrLength": "5층",
+     "capacity": "1,000kg",
+     "values": [
+      55000,
+      60000,
+      65000
+     ]
+    },
+    {
+     "kind": "화물용승강기 60M/MIN",
+     "floorsOrLength": "8층",
+     "capacity": "750kg",
+     "values": [
+      58000,
+      63000,
+      68000
+     ]
+    },
+    {
+     "kind": "화물용승강기 60M/MIN",
+     "floorsOrLength": "8층",
+     "capacity": "1,000kg",
+     "values": [
+      60000,
+      65000,
+      70000
+     ]
+    },
+    {
+     "kind": "자동차용 승강기",
+     "floorsOrLength": "3층",
+     "capacity": "2,000kg",
+     "values": [
+      28000,
+      30500,
+      33000
+     ]
+    },
+    {
+     "kind": "자동차용 승강기",
+     "floorsOrLength": "3층",
+     "capacity": "2,500kg",
+     "values": [
+      34000,
+      37000,
+      40000
+     ]
+    },
+    {
+     "kind": "자동차용 승강기",
+     "floorsOrLength": "5층",
+     "capacity": "2,000kg",
+     "values": [
+      32000,
+      35000,
+      38000
+     ]
+    },
+    {
+     "kind": "자동차용 승강기",
+     "floorsOrLength": "5층",
+     "capacity": "2,500kg",
+     "values": [
+      41000,
+      43500,
+      46000
+     ]
+    },
+    {
+     "kind": "덤웨이터",
+     "floorsOrLength": "2~3층",
+     "capacity": "100~300kg",
+     "values": [
+      10000,
+      13500,
+      17000
+     ]
+    },
+    {
+     "kind": "에스컬레이터",
+     "floorsOrLength": "4m",
+     "capacity": "800형(폭 600mm)",
+     "values": [
+      54000,
+      57000,
+      60000
+     ]
+    },
+    {
+     "kind": "에스컬레이터",
+     "floorsOrLength": "5m",
+     "capacity": "800형(폭 600mm)",
+     "values": [
+      67000,
+      68500,
+      70000
+     ]
+    },
+    {
+     "kind": "에스컬레이터",
+     "floorsOrLength": "7m",
+     "capacity": "800형(폭 600mm)",
+     "values": [
+      80000,
+      85000,
+      90000
+     ]
+    },
+    {
+     "kind": "에스컬레이터",
+     "floorsOrLength": "4m",
+     "capacity": "1,200형(폭 1,000mm)",
+     "values": [
+      58000,
+      60500,
+      63000
+     ]
+    },
+    {
+     "kind": "에스컬레이터",
+     "floorsOrLength": "5m",
+     "capacity": "1,200형(폭 1,000mm)",
+     "values": [
+      73000,
+      74000,
+      75000
+     ]
+    },
+    {
+     "kind": "에스컬레이터",
+     "floorsOrLength": "7m",
+     "capacity": "1,200형(폭 1,000mm)",
+     "values": [
+      90000,
+      95000,
+      100000
+     ]
+    },
+    {
+     "kind": "병원용 승강기",
+     "floorsOrLength": "6층",
+     "capacity": "11인승 750kg",
+     "values": [
+      35000,
+      37500,
+      40000
+     ]
+    },
+    {
+     "kind": "병원용 승강기",
+     "floorsOrLength": "6층",
+     "capacity": "15인승 1,000kg",
+     "values": [
+      41000,
+      43500,
+      46000
+     ]
+    },
+    {
+     "kind": "병원용 승강기",
+     "floorsOrLength": "10층",
+     "capacity": "11인승 750kg",
+     "values": [
+      38000,
+      40000,
+      42000
+     ]
+    },
+    {
+     "kind": "병원용 승강기",
+     "floorsOrLength": "10층",
+     "capacity": "15인승 1,000kg",
+     "values": [
+      40000,
+      43000,
+      46000
+     ]
+    },
+    {
+     "kind": "병원용 승강기",
+     "floorsOrLength": "15층",
+     "capacity": "11인승 750kg",
+     "values": [
+      42000,
+      44500,
+      47000
+     ]
+    },
+    {
+     "kind": "병원용 승강기",
+     "floorsOrLength": "15층",
+     "capacity": "15인승 1,000kg",
+     "values": [
+      48000,
+      49500,
+      51000
+     ]
+    },
+    {
+     "kind": "곤도라(고층건물용) 무궤도형",
+     "floorsOrLength": "",
+     "capacity": "450kg",
+     "values": [
+      18000,
+      19000,
+      20000
+     ]
+    },
+    {
+     "kind": "곤도라(고층건물용) 궤도형",
+     "floorsOrLength": "",
+     "capacity": "450kg",
+     "values": [
+      28000,
+      31500,
+      35000
+     ]
+    },
+    {
+     "kind": "이동보도설비",
+     "floorsOrLength": "20m",
+     "capacity": "1,000형",
+     "values": [
+      180000,
+      210000,
+      240000
+     ]
+    },
+    {
+     "kind": "이동보도설비",
+     "floorsOrLength": "50m",
+     "capacity": "1,000형",
+     "values": [
+      300000,
+      325000,
+      350000
+     ]
+    },
+    {
+     "kind": "이동보도설비",
+     "floorsOrLength": "20m",
+     "capacity": "1,200형",
+     "values": [
+      190000,
+      220000,
+      250000
+     ]
+    },
+    {
+     "kind": "이동보도설비",
+     "floorsOrLength": "50m",
+     "capacity": "1,200형",
+     "values": [
+      320000,
+      345000,
+      370000
+     ]
+    }
+   ]
+  },
+  "notes": [
+   "2층 이하 소규모 음식점 덤웨이터 7,500,000~10,000,000원/set 보정 가능"
+  ]
+ },
+ "other": {
+  "_title": "6. 기타 설비",
+  "parking": {
+   "_unit": "천원/대",
+   "rows": [
+    {
+     "kind": "TOWER PARKING(ELEVATOR방식, 수직순환방식)",
+     "basis": "10대 기준",
+     "values": [
+      8600,
+      10300,
+      12000
+     ]
+    },
+    {
+     "kind": "TOWER PARKING(ELEVATOR방식, 수직순환방식)",
+     "basis": "20대 기준",
+     "values": [
+      7500,
+      8300,
+      9000
+     ]
+    },
+    {
+     "kind": "TOWER PARKING(ELEVATOR방식, 수직순환방식)",
+     "basis": "30대 기준",
+     "values": [
+      6500,
+      6800,
+      7000
+     ]
+    },
+    {
+     "kind": "TOWER PARKING(ELEVATOR방식, 수직순환방식)",
+     "basis": "40대 기준",
+     "values": [
+      5700,
+      6100,
+      6500
+     ]
+    },
+    {
+     "kind": "TOWER PARKING(ELEVATOR방식, 수직순환방식)",
+     "basis": "50대 기준",
+     "values": [
+      5000,
+      5500,
+      6000
+     ]
+    },
+    {
+     "kind": "퍼즐식 2단",
+     "basis": "5대 기준",
+     "values": [
+      3500,
+      3900,
+      4200
+     ]
+    },
+    {
+     "kind": "퍼즐식 2단",
+     "basis": "10대 기준",
+     "values": [
+      3500,
+      3550,
+      3600
+     ]
+    },
+    {
+     "kind": "퍼즐식 3단",
+     "basis": "8대 기준",
+     "values": [
+      4400,
+      5000,
+      5500
+     ]
+    },
+    {
+     "kind": "퍼즐식 3단",
+     "basis": "15대 기준",
+     "values": [
+      4400,
+      4700,
+      5000
+     ]
+    }
+   ],
+   "notes": [
+    "Tower Parking은 내장형 기준, 턴테이블 별도, 넓이 7m×6m 기준",
+    "독립철탑형은 건물내장형보다 1,200,000~2,500,000원/대 더 비쌈(외벽 마감재 별도: 샌드위치판넬 20,000~35,000원/㎡, 고급형판넬 40,000~60,000원/㎡)",
+    "턴테이블: 외부설치용 5,000,000~6,000,000원/set, 내장형 30,000,000~50,000,000원/set"
+   ]
+  },
+  "autoControl": {
+   "_note": "원문 단위 표기가 원/㎡·원/point·원/회로이나 100점 미만 10,000/14,000/18,000과 100점 이상 18/23/28이 자릿수가 맞지 않음 — 확인 전에는 화면에서 직접 입력하게 한다",
+   "verified": false,
+   "rows": [
+    {
+     "group": "공기조화(냉·난방)",
+     "name": "100점 미만",
+     "unit": "원/㎡(원문)",
+     "values": [
+      10000,
+      14000,
+      18000
+     ]
+    },
+    {
+     "group": "공기조화(냉·난방)",
+     "name": "100점 이상 CAV방식",
+     "unit": "원/㎡(원문)",
+     "values": [
+      18,
+      23,
+      28
+     ]
+    },
+    {
+     "group": "공기조화(냉·난방)",
+     "name": "100점 이상 VAV방식",
+     "unit": "원/㎡(원문)",
+     "values": [
+      28,
+      34,
+      40
+     ]
+    },
+    {
+     "group": "전기",
+     "name": "전력자동제어",
+     "unit": "원/point(원문)",
+     "values": [
+      300,
+      350,
+      400
+     ]
+    },
+    {
+     "group": "전기",
+     "name": "조명자동제어",
+     "unit": "원/회로(원문)",
+     "values": [
+      200,
+      250,
+      300
+     ]
+    }
+   ]
+  },
+  "bowling": {
+   "_unit": "천원/레인",
+   "rows": [
+    {
+     "name": "국산",
+     "range": [
+      30000,
+      35000
+     ]
+    },
+    {
+     "name": "외산",
+     "range": [
+      35000,
+      40000
+     ]
+    }
+   ]
+  },
+  "cleanRoom": {
+   "_note": "원문에 단위 표기 없음(천원/㎡ 또는 천원/㎥로 추정 — 확인 필요)",
+   "verified": false,
+   "rows": [
+    {
+     "class": "1,000개/ft³",
+     "range": [
+      600,
+      800
+     ]
+    },
+    {
+     "class": "10,000개/ft³",
+     "range": [
+      500,
+      600
+     ]
+    },
+    {
+     "class": "100,000개/ft³",
+     "range": [
+      450,
+      500
+     ]
+    }
+   ]
+  },
+  "ups": {
+   "_note": "무정전전원장치: 원문에 단가 없음(설명만)"
+  }
+ }
+}

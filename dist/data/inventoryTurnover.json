@@ -1,0 +1,413 @@
+{
+ "_source": "2026 화재피해액 산정매뉴얼 부록 [별표11] 재고자산회전율 (출전: 2016년 기업경영분석, 한국은행, 2017.11.)",
+ "_formula": "재고자산 피해액(추정) = 연간매출액 ÷ 재고자산회전율 × 손해율",
+ "_note": "【예시】이며 C24 1차 금속까지만 수록(\"~이하 생략~\"), 2016년 자료. 4단계에서 한국은행 ECOS 최신 기업경영분석 값으로 대체",
+ "complete": false,
+ "year": 2016,
+ "unit": "회",
+ "count": 67,
+ "rows": [
+  {
+   "code": "",
+   "industry": "전산업",
+   "size": "종합",
+   "turnover": 7.18
+  },
+  {
+   "code": "",
+   "industry": "전산업",
+   "size": "대기업",
+   "turnover": 6.9
+  },
+  {
+   "code": "",
+   "industry": "전산업",
+   "size": "중소기업",
+   "turnover": 7.59
+  },
+  {
+   "code": "C",
+   "industry": "제조업",
+   "size": "종합",
+   "turnover": 10.05
+  },
+  {
+   "code": "C",
+   "industry": "제조업",
+   "size": "대기업",
+   "turnover": 10.77
+  },
+  {
+   "code": "C",
+   "industry": "제조업",
+   "size": "중소기업",
+   "turnover": 8.89
+  },
+  {
+   "code": "C10",
+   "industry": "식료품",
+   "size": "종합",
+   "turnover": 9.21
+  },
+  {
+   "code": "C10",
+   "industry": "식료품",
+   "size": "대기업",
+   "turnover": 8.64
+  },
+  {
+   "code": "C10",
+   "industry": "식료품",
+   "size": "중소기업",
+   "turnover": 9.96
+  },
+  {
+   "code": "C101-4",
+   "industry": "고기, 과실, 채소 및 유지가공업",
+   "size": "",
+   "turnover": 10.91
+  },
+  {
+   "code": "C105",
+   "industry": "낙농제품 및 식용빙과류",
+   "size": "",
+   "turnover": 12.52
+  },
+  {
+   "code": "C106, 8",
+   "industry": "곡물가공업, 전분제품, 사료 및 조제식품",
+   "size": "",
+   "turnover": 7.64
+  },
+  {
+   "code": "C107",
+   "industry": "기타식품",
+   "size": "",
+   "turnover": 8.31
+  },
+  {
+   "code": "C11",
+   "industry": "음료",
+   "size": "종합",
+   "turnover": 11.03
+  },
+  {
+   "code": "C11",
+   "industry": "음료",
+   "size": "대기업",
+   "turnover": 11.87
+  },
+  {
+   "code": "C11",
+   "industry": "음료",
+   "size": "중소기업",
+   "turnover": 7.76
+  },
+  {
+   "code": "C111",
+   "industry": "알콜음료",
+   "size": "",
+   "turnover": 11.27
+  },
+  {
+   "code": "C112",
+   "industry": "비알콜음료 및 얼음",
+   "size": "",
+   "turnover": 10.83
+  },
+  {
+   "code": "C13",
+   "industry": "섬유제품(의복제외)",
+   "size": "종합",
+   "turnover": 7.89
+  },
+  {
+   "code": "C13",
+   "industry": "섬유제품(의복제외)",
+   "size": "대기업",
+   "turnover": 8.27
+  },
+  {
+   "code": "C13",
+   "industry": "섬유제품(의복제외)",
+   "size": "중소기업",
+   "turnover": 7.82
+  },
+  {
+   "code": "C131",
+   "industry": "방적 및 가공사",
+   "size": "",
+   "turnover": 5.5
+  },
+  {
+   "code": "C132",
+   "industry": "직물제조 및 직물제품",
+   "size": "",
+   "turnover": 7.15
+  },
+  {
+   "code": "C133, 4, 9",
+   "industry": "기타 섬유제품",
+   "size": "",
+   "turnover": 10.44
+  },
+  {
+   "code": "C14",
+   "industry": "의복, 의복액세서리, 모피",
+   "size": "종합",
+   "turnover": 4.54
+  },
+  {
+   "code": "C14",
+   "industry": "의복, 의복액세서리, 모피",
+   "size": "대기업",
+   "turnover": 4.12
+  },
+  {
+   "code": "C14",
+   "industry": "의복, 의복액세서리, 모피",
+   "size": "중소기업",
+   "turnover": 4.96
+  },
+  {
+   "code": "C15",
+   "industry": "가죽, 가방 및 신발",
+   "size": "종합",
+   "turnover": 5.27
+  },
+  {
+   "code": "C15",
+   "industry": "가죽, 가방 및 신발",
+   "size": "대기업",
+   "turnover": 4.31
+  },
+  {
+   "code": "C15",
+   "industry": "가죽, 가방 및 신발",
+   "size": "중소기업",
+   "turnover": 5.84
+  },
+  {
+   "code": "C16",
+   "industry": "목재 및 나무제품(가구제외)",
+   "size": "종합",
+   "turnover": 8.63
+  },
+  {
+   "code": "C16",
+   "industry": "목재 및 나무제품(가구제외)",
+   "size": "대기업",
+   "turnover": 6.62
+  },
+  {
+   "code": "C16",
+   "industry": "목재 및 나무제품(가구제외)",
+   "size": "중소기업",
+   "turnover": 9.44
+  },
+  {
+   "code": "C17",
+   "industry": "펄프, 종이 및 종이제품",
+   "size": "종합",
+   "turnover": 10.47
+  },
+  {
+   "code": "C17",
+   "industry": "펄프, 종이 및 종이제품",
+   "size": "대기업",
+   "turnover": 8.97
+  },
+  {
+   "code": "C17",
+   "industry": "펄프, 종이 및 종이제품",
+   "size": "중소기업",
+   "turnover": 11.94
+  },
+  {
+   "code": "C18",
+   "industry": "인쇄 및 기록매체 복제품",
+   "size": "종합",
+   "turnover": 18.57
+  },
+  {
+   "code": "C18",
+   "industry": "인쇄 및 기록매체 복제품",
+   "size": "대기업",
+   "turnover": 41.47
+  },
+  {
+   "code": "C18",
+   "industry": "인쇄 및 기록매체 복제품",
+   "size": "중소기업",
+   "turnover": 2.47
+  },
+  {
+   "code": "C19",
+   "industry": "코크스, 연탄 및 석유제품",
+   "size": "종합",
+   "turnover": 9.07
+  },
+  {
+   "code": "C19",
+   "industry": "코크스, 연탄 및 석유제품",
+   "size": "대기업",
+   "turnover": 9.13
+  },
+  {
+   "code": "C19",
+   "industry": "코크스, 연탄 및 석유제품",
+   "size": "중소기업",
+   "turnover": 6.4
+  },
+  {
+   "code": "C20",
+   "industry": "화약물질 및 화학제품(의약품제외)",
+   "size": "종합",
+   "turnover": 9.82
+  },
+  {
+   "code": "C20",
+   "industry": "화약물질 및 화학제품(의약품제외)",
+   "size": "대기업",
+   "turnover": 10.15
+  },
+  {
+   "code": "C20",
+   "industry": "화약물질 및 화학제품(의약품제외)",
+   "size": "중소기업",
+   "turnover": 8.72
+  },
+  {
+   "code": "C201",
+   "industry": "기초화학물질",
+   "size": "",
+   "turnover": 11.53
+  },
+  {
+   "code": "C202",
+   "industry": "비료 및 질소화합물",
+   "size": "",
+   "turnover": 5.39
+  },
+  {
+   "code": "C203",
+   "industry": "합성고무 및 플라스틱제품",
+   "size": "",
+   "turnover": 10.16
+  },
+  {
+   "code": "C204",
+   "industry": "기타 화학제품",
+   "size": "",
+   "turnover": 9.0
+  },
+  {
+   "code": "C205",
+   "industry": "화학섬유",
+   "size": "",
+   "turnover": 9.19
+  },
+  {
+   "code": "C21",
+   "industry": "의료용 물질 및 의약품",
+   "size": "종합",
+   "turnover": 5.16
+  },
+  {
+   "code": "C21",
+   "industry": "의료용 물질 및 의약품",
+   "size": "대기업",
+   "turnover": 4.93
+  },
+  {
+   "code": "C21",
+   "industry": "의료용 물질 및 의약품",
+   "size": "중소기업",
+   "turnover": 5.87
+  },
+  {
+   "code": "C22",
+   "industry": "고무제품 및 플라스틱제품",
+   "size": "종합",
+   "turnover": 11.95
+  },
+  {
+   "code": "C22",
+   "industry": "고무제품 및 플라스틱제품",
+   "size": "대기업",
+   "turnover": 12.16
+  },
+  {
+   "code": "C22",
+   "industry": "고무제품 및 플라스틱제품",
+   "size": "중소기업",
+   "turnover": 11.85
+  },
+  {
+   "code": "C221",
+   "industry": "고무제품",
+   "size": "",
+   "turnover": 11.36
+  },
+  {
+   "code": "C222",
+   "industry": "플라스틱제품",
+   "size": "",
+   "turnover": 12.13
+  },
+  {
+   "code": "C23",
+   "industry": "비금속 광물제품",
+   "size": "종합",
+   "turnover": 11.82
+  },
+  {
+   "code": "C23",
+   "industry": "비금속 광물제품",
+   "size": "대기업",
+   "turnover": 11.71
+  },
+  {
+   "code": "C23",
+   "industry": "비금속 광물제품",
+   "size": "중소기업",
+   "turnover": 11.91
+  },
+  {
+   "code": "C231",
+   "industry": "유리 및 유리제품",
+   "size": "",
+   "turnover": 8.6
+  },
+  {
+   "code": "C232",
+   "industry": "도자기 및 기타요업제품",
+   "size": "",
+   "turnover": 5.46
+  },
+  {
+   "code": "C233",
+   "industry": "시멘트, 석회, 플라스틱 및 그 제품",
+   "size": "",
+   "turnover": 17.63
+  },
+  {
+   "code": "C239",
+   "industry": "기타 비금속 광물제품",
+   "size": "",
+   "turnover": 10.91
+  },
+  {
+   "code": "C24",
+   "industry": "1차 금속",
+   "size": "종합",
+   "turnover": 6.41
+  },
+  {
+   "code": "C24",
+   "industry": "1차 금속",
+   "size": "대기업",
+   "turnover": 6.2
+  }
+ ]
+}

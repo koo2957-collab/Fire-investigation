@@ -1,0 +1,69 @@
+{
+  "_source": "2026 화재조사실무Ⅲ 화재피해액 산정매뉴얼 제1~4장, 부록 별표2",
+  "finalResidualRate": {
+    "_note": "잔가율 = max(r, 1 - (1 - r) × 경과연수 / 내용연수)",
+    "building": 0.2,
+    "facility": 0.2,
+    "structure": 0.2,
+    "householdGoods": 0.2,
+    "businessFacility": 0.1,
+    "machinery": 0.1,
+    "tools": 0.1,
+    "furniture": 0.1,
+    "otherTransport": 0.1
+  },
+  "rounding": {
+    "_note": "제5장 예시로 검증: 잔가율은 % 소수점 셋째 자리 반올림 값을 계산에 사용, 피해액은 천원 단위 소수점 첫째 자리 반올림",
+    "residualRatePercentDecimals": 2,
+    "amountUnit": "천원",
+    "amountDecimals": 0
+  },
+  "elapsedYears": {
+    "unit": "year",
+    "truncate": true,
+    "monthModeAllowed": true
+  },
+  "renovation": {
+    "_note": "개·보수비가 재건축(설치)비에서 차지하는 비율",
+    "below": { "ratio": 0.5, "basis": "original" },
+    "between": { "from": 0.5, "to": 0.8, "basis": "average" },
+    "atOrAbove": { "ratio": 0.8, "basis": "renovation" }
+  },
+  "lumpSumResidualRate": {
+    "_note": "품목이 많고 구입시기 확인이 어려울 때 일괄 잔가율",
+    "tools": 0.5,
+    "furniture": 0.5,
+    "householdGoods": 0.5
+  },
+  "repairCost": {
+    "_note": "수리비가 재구입(설치·건축)비의 20% 미만이면 감가공제 안 함. 견적은 2곳 이상 평균",
+    "noDepreciationBelowRatio": 0.2,
+    "minQuotes": 2
+  },
+  "usedGoods": {
+    "_note": "중고 기계·집기",
+    "unknownYearNewPriceRatio": { "min": 0.3, "max": 0.5 },
+    "usedAboveNew": "useNewPrice",
+    "usedBelowDepreciatedNew": "useUsedPrice"
+  },
+  "machinery": {
+    "minResidualIfOperating": 0.1,
+    "goodConditionResidualRange": { "min": 0.3, "max": 0.5 }
+  },
+  "structureUsefulLife": 50,
+  "businessFacilityLodgingRestaurantUsefulLife": 6,
+  "debrisRemoval": {
+    "_note": "잔존물제거비 = 피해액 × 10%. 다만 예술품, 귀중품 등 잔존물 제거가 필요하지 않은 대상은 산입하지 않는다(매뉴얼 제1장, 부록 별표2)",
+    "rate": 0.1,
+    "excludedCategories": ["artwork", "valuables"]
+  },
+  "summary": {
+    "_note": "제4장: 부동산 소계 ×1.1, 동산 소계 ×1.1 각각 반올림. 1.1은 잔존물제거비 10% 포함. 잔존물 제외 대상(예술품 등)이 있으면 엔진은 '소계 + 산입대상 소계×10%'로 계산해 제외 대상에 10%가 붙지 않게 한다",
+    "multiplier": 1.1,
+    "realEstate": ["building", "facility", "structure", "businessFacility"],
+    "movable": ["machinery", "tools", "furniture", "householdGoods", "vehicle", "otherTransport", "inventory", "artwork", "valuables", "animalPlant", "forest", "other"]
+  },
+  "deletedRules": [
+    "소실면적: 6면 중 2면 이하 피해 시 피해면적 합 × 1/5 (화재조사및보고규정에서 삭제되어 적용할 수 없음 — 매뉴얼 제2장)"
+  ]
+}
