@@ -163,7 +163,6 @@ export function explain(it, r, D) {
 
   if (it.source) lines.push(`단가 근거: ${it.source}`);
   if (it.priceSourceType) lines.push(`재구입비 근거 종류: ${it.priceSourceType}${it.priceDate ? ` (조회일 ${it.priceDate})` : ""}`);
-  if (it.aiNote) lines.push(it.aiNote);
   if (it.photoIds?.length) lines.push(`현장사진 ${it.photoIds.length}장(조사 기기 보관)`);
   if (it.lifeSource) lines.push(`내용연수 근거: ${it.lifeSource}`);
   if (key === "facility:simple")

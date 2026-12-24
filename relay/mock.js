@@ -46,27 +46,14 @@ const LAND = { indvdLandPrices: { field: [
   { pnu: "2638010100101000002", stdrYear: "2025", stdrMt: "01", pblntfPclnd: "2280000", pblntfDe: "2025-04-30" },
 ], totalCount: "2" } };
 
-// 사진 인식 모의 응답 — 사진 내용과 관계없이 늘 '양문형 냉장고'로 답한다(화면 점검용)
-const AI_RESULT = {
-  items: [{ name: "양문형 냉장고", tableNames: ["냉장고"], spec: "양문형", size: "830ℓ", maker: "예시전자", model: "",
-    evidence: "모의 응답: 문 2개, 높이 약 1.8m", confidence: "medium" }],
-  note: "모의 응답입니다(실제 사진을 보지 않음).",
-};
 const SHOP = { items: [
   { title: "예시전자 <b>양문형 냉장고</b> 830L", lprice: "1890000", mallName: "예시몰", maker: "예시전자", brand: "예시", category1: "디지털/가전", category2: "냉장고", link: "https://example.com/1" },
   { title: "예시전자 <b>양문형 냉장고</b> 821L 메탈", lprice: "2150000", mallName: "다른몰", maker: "예시전자", brand: "예시", category1: "디지털/가전", category2: "냉장고", link: "https://example.com/2" },
 ] };
 
-export async function mockFetch(input, init = {}) {
+export async function mockFetch(input) {
   const u = new URL(String(input));
   const ok = (body, type = "application/json") => new Response(body, { status: 200, headers: { "Content-Type": type } });
-  if (u.hostname === "api.anthropic.com" && u.pathname === "/v1/messages") {
-    const body = JSON.parse(init.body ?? "{}");
-    return ok(JSON.stringify({
-      id: "msg_mock", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", stop_sequence: null, stop_details: null,
-      content: [{ type: "text", text: JSON.stringify(AI_RESULT) }], usage: { input_tokens: 1, output_tokens: 1 },
-    }));
-  }
   if (u.hostname === "openapi.naver.com") return ok(JSON.stringify(SHOP));
   if (u.hostname === "business.juso.go.kr") {
     const q = u.searchParams.get("keyword") ?? "";

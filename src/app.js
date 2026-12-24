@@ -4,9 +4,9 @@ import { CATEGORIES, CAT, methodOf, fieldLabel } from "./forms.js";
 import { buildReport, summaryTSV } from "./report.js";
 import { table, loadCore, flattenFacility, norm } from "./data.js";
 import * as store from "./store.js";
-import { relay, relayPost, relaySettings, saveRelaySettings } from "./api.js";
+import { relay, relaySettings, saveRelaySettings } from "./api.js";
 import { TRIAL_ROWS, CAUSES, appAmounts, toThousand, compareRow, compareCase, aggregate, trialCSV } from "./trial.js";
-import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, vocabOf, matchPriceRows, shopQuery, shopLinks, wonToThousand, median, resizePlan, CONFIDENCE } from "./photo.js";
+import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan } from "./photo.js";
 import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, titleSummary, periodLabel } from "./lookup.js";
 
 const $app = document.getElementById("app");
@@ -29,6 +29,9 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return el;
 }
+// replaceChildren에 null·false·배열이 섞여도 h()와 같은 규칙으로 넣는다("null" 글자가 생기지 않게)
+const nativeReplace = Element.prototype.replaceChildren;
+Element.prototype.replaceChildren = function (...kids) { return nativeReplace.apply(this, kids.flat(Infinity).filter((k) => k != null && k !== false)); };
 const mount = (...nodes) => { $app.replaceChildren(...nodes); window.scrollTo(0, 0); };
 const go = (hash) => { location.hash = hash; };
 const disclaimer = () => h("p", { class: "disclaimer" },
@@ -145,27 +148,15 @@ function caseSteps(c) {
   ];
 }
 
-// 위쪽 단계 표시(누르면 그 단계로)
-function stepper(steps, cur, hashOf) {
-  const i = steps.findIndex((s) => s.key === cur);
-  const nav = h("nav", { class: "stepper" }, steps.map((s, k) =>
-    h("a", { href: hashOf(s.key), class: `st${k === i ? " on" : ""}${k < i ? " past" : ""}${s.ok ? " ok" : ""}` },
-      h("span", { class: "n" }, s.ok && k !== i ? "✓" : String(k + 1)), s.icon ? `${s.icon} ${s.label}` : s.label)));
-  requestAnimationFrame(() => { const on = nav.querySelector(".on"); if (on) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2; });
-  return nav;
-}
-
 function stepHead(no, total, title, question) {
   return h("div", { class: "stephead" }, h("small", {}, `${no} / ${total}`), h("h2", {}, title), question ? h("p", {}, question) : null);
 }
 
-// 아래 고정 [‹ 이전] [다음 ›]
-function stepNav({ prev, next, nextLabel = "다음 ›", info }) {
+// 아래 고정: 예상 금액 + 큰 버튼 하나(뒤로 가기는 위쪽 ‹)
+function stepNav({ next, nextLabel = "다음", info }) {
   const act = (x) => (typeof x === "string" ? () => go(x) : x);
   return h("footer", { class: "stepnav" }, info ?? null,
-    h("div", { class: "navbtns" },
-      h("button", { class: "btn", disabled: !prev, onclick: prev ? act(prev) : null }, "‹ 이전"),
-      h("button", { class: "btn primary", onclick: act(next) }, nextLabel)));
+    h("button", { class: "btn primary cta", onclick: act(next) }, nextLabel));
 }
 
 function viewCaseStep(c, key) {
@@ -178,18 +169,19 @@ function viewCaseStep(c, key) {
   const info = h("div", { class: "navinfo" }, h("span", {}, "총 피해액"), h("strong", {}, `${fmt(r.total)}천원`),
     r.incomplete ? h("small", { class: "warn" }, `입력 중 ${r.incomplete}건 제외`) : null);
   const cat = CAT[key];
-  const head = key === "info" ? stepHead(i + 1, steps.length, "📝 기본 정보", "화재 장소와 날짜를 적어 주세요. 주소를 조회하면 건축물대장 정보를 불러옵니다.")
-    : key === "pick" ? stepHead(i + 1, steps.length, "✅ 피해대상 고르기", "불에 탄 것을 모두 눌러 고르세요. 고른 것을 하나씩 차례로 입력합니다.")
-    : key === "done" ? stepHead(i + 1, steps.length, "🧾 결과", "합계를 확인하고 조사서를 출력하세요.")
+  const head = key === "info" ? stepHead(i + 1, steps.length, "언제, 어디서 난 화재인가요?", "주소를 조회하면 건축물대장 정보를 불러옵니다.")
+    : key === "pick" ? stepHead(i + 1, steps.length, "무엇이 탔나요?", "해당하는 것을 모두 고르세요. 고른 것을 하나씩 차례로 묻습니다.")
+    : key === "done" ? stepHead(i + 1, steps.length, "산정 결과입니다", "합계를 확인하고 조사서를 출력하세요.")
     : stepHead(i + 1, steps.length, h("span", {}, `${cat.icon} ${cat.name} `, h("span", { class: `tag ${cat.group === "부동산" ? "re" : "mv"}` }, cat.group)), CAT_HELP[cat.id]);
   const body = key === "info" ? infoStep(c) : key === "pick" ? pickStep(c) : key === "done" ? doneStep(c, r) : catStep(c, cat);
   mount(
-    h("div", { class: "stickyhead" }, topbar(c.name || "새 사건", { hash: "#/", label: "목록" }), stepper(steps, key, (k) => stepHash(c, k))),
+    h("div", { class: "stickyhead" },
+      qbar(c.name || "새 사건", i > 0 ? stepHash(c, steps[i - 1].key) : "#/", h("a", { class: "x", href: "#/", "aria-label": "목록으로" }, "✕")),
+      progress(i + 1, steps.length)),
     h("main", { class: "page with-nav" }, head, body, disclaimer()),
     stepNav({
-      prev: i > 0 ? stepHash(c, steps[i - 1].key) : null,
       next: nxt ? stepHash(c, nxt.key) : `#/case/${c.id}/report`,
-      nextLabel: nxt ? `다음: ${nxt.label} ›` : "📄 조사서 보기 ›",
+      nextLabel: nxt ? `다음: ${nxt.label}` : "📄 조사서 보기",
       info,
     }));
 }
@@ -234,21 +226,27 @@ function itemRow(c, it) {
       t.needsFix ? h("small", { class: "warn" }, "확인") : null)));
 }
 
+// 같은 대상에 항목 하나 더(집기비품·가재도구처럼 물건이 여럿일 때). 산정방식은 이어 받는다.
+async function addItem(c, catId, method) {
+  const cat = CAT[catId];
+  const it = { id: store.newId(), category: catId, method: method ?? cat.def, label: "" };
+  applyDefaults(it);
+  c.items.push(it);
+  await store.putCase(c);
+  go(itemHash(c, it, "what"));
+}
+
 function catStep(c, cat) {
   const items = c.items.filter((i) => i.category === cat.id);
   const sub = items.reduce((s, it) => { const t = tryCalc(it); return s + (t.ok ? t.res.amount : 0); }, 0);
-  const add = async () => {
-    const it = { id: store.newId(), category: cat.id, method: cat.def, label: "" };
-    applyDefaults(it);
-    c.items.push(it);
-    await store.putCase(c);
-    go(itemHash(c, it, "what"));
-  };
   return [
-    items.length ? h("ul", { class: "list" }, items.map((it) => itemRow(c, it)))
+    items.length ? h("section", { class: "card catsum" },
+      h("div", { class: "catsum-head" }, h("span", {}, `${cat.name} ${items.length}건`), h("strong", {}, `${fmt(sub)}천원`)),
+      h("ul", { class: "list" }, items.map((it) => itemRow(c, it))))
       : h("div", { class: "empty-cat" }, h("span", { class: "ico" }, cat.icon), h("p", {}, `아직 입력한 ${cat.name} 피해가 없습니다.`)),
-    h("button", { class: `btn big${items.length ? "" : " primary"}`, onclick: add }, `+ ${cat.name} 추가`),
-    items.length ? h("p", { class: "subtotal" }, `${cat.name} 소계 ${fmt(sub)}천원`) : h("p", { class: "hint center" }, "피해가 없으면 아래 [다음]을 누르세요."),
+    h("button", { class: `btn big${items.length ? " add" : " primary"}`, onclick: () => addItem(c, cat.id, items.at(-1)?.method) }, items.length ? `＋ ${cat.name} 하나 더 추가` : `＋ ${cat.name} 추가`),
+    items.length ? h("p", { class: "hint center" }, "물건이 여러 개면 하나씩 추가하세요. 같은 물건이 여럿이면 '수량'에 넣거나 확인 화면의 '복제'를 쓰세요.")
+      : h("p", { class: "hint center" }, "피해가 없으면 아래 [다음]을 누르세요."),
   ];
 }
 
@@ -299,27 +297,42 @@ function applyDefaults(it) {
   if (lf) it.lossTable = lf.table;
 }
 
-// ── 항목 입력: 단계별 화면 ─────────────────────────────
-// 무엇(설명·방식·사진) → 금액 → 규모 → 연수 → 손해율 → 확인. 산정방식에 없는 단계는 건너뛴다.
-const ITEM_GROUPS = [
-  { key: "house", label: "주택", title: "어떤 집인가요?", keys: ["houseType", "state", "areaM2", "persons", "priceManwon"] },
-  { key: "price", label: "금액", title: "얼마짜리인가요?", keys: ["unitPrice", "price", "value", "appraisal", "bookValue", "originalCost", "priceIndexPct", "cost", "before", "residual",
-    "annualSales", "turnover", "quotes", "replacementCost", "use", "struct", "kind", "industry", "spec", "year"] },
-  { key: "size", label: "규모", title: "얼마나 탔나요?", keys: [] }, // 나머지 칸은 여기
-  { key: "age", label: "연수", title: "얼마나 오래 썼나요?", keys: ["elapsed", "life", "remainingLife"] },
-  { key: "loss", label: "손해율", title: "얼마나 망가졌나요?", keys: ["lossRate"] },
-];
-const groupOf = (k) => ITEM_GROUPS.find((g) => g.keys.includes(k))?.key ?? "size";
+// ── 항목 입력: 한 질문씩 (보험 가입 화면처럼) ─────────
+// 무엇 → 산정방식 → 칸 하나씩 → 확인. 고르는 질문은 누르면 바로 다음 질문으로 넘어간다.
+// 표에서 고르면 채워지는 글자 칸(용도·구조·설비종류·업종)은 따로 묻지 않고 표 질문의 '직접 입력'에 둔다.
+const AUTO_TEXT = new Set(["use", "struct", "kind", "industry"]);
+const PICK_Q = {
+  building: "어떤 건물인가요?", caseBuilding: "건물 신축단가를 가져올까요?", facilityUnit: "어떤 설비인가요?", structureUnit: "어떤 구축물인가요?",
+  business: "어떤 업종인가요?", furnitureUnit: "어떤 업종의 집기인가요?", "price:machinery": "어떤 기계인가요?", "price:tools": "어떤 공구·기구인가요?",
+  "price:goods": "어떤 물건인가요?", turnover: "재고자산회전율은 얼마인가요?", priceIndex: "물가상승률은 얼마인가요?",
+};
+const KEY_Q = {
+  area: "탄 면적은 얼마인가요?", areaM2: "집 면적은 얼마인가요?", elapsed: "몇 년 썼나요?", life: "내용연수는 몇 년인가요?", remainingLife: "철거까지 몇 년 남았나요?",
+  qty: "몇 개인가요?", persons: "몇 명이 살았나요?", houseType: "어떤 집인가요?", state: "살림살이는 어느 정도인가요?", ratio: "어떤 설비가 있나요?",
+  priceManwon: "㎡당 주택가격은 얼마인가요?", spec: "규격·형식을 적어 주세요", year: "생산연도는 언제인가요?", quotes: "수리비 견적은 얼마인가요?",
+  replacementCost: "새로 사거나 설치하면 얼마인가요?", units: "피해 단위는 얼마인가요?", damagedUnits: "피해 단위는 얼마인가요?", totalUnits: "전체 단위는 얼마인가요?",
+};
+const SEG_DESC = { state: { 상: "수량이 많고 고가품 위주", 중: "보통", 하: "수량이 적고 저가품 위주" } };
+// 받침이 있으면 a, 없으면 b
+const josa = (w, a, b) => { const ch = w.replace(/[^가-힣]+$/, "").slice(-1); return ch && (ch.charCodeAt(0) - 0xac00) % 28 ? a : b; };
+function questionOf(f) {
+  if (f.type === "loss") return "얼마나 탔나요?";
+  if (f.picker && pickerMainKey(f.picker) === f.k && PICK_Q[f.picker]) return PICK_Q[f.picker];
+  if (KEY_Q[f.k]) return KEY_Q[f.k];
+  const w = f.label.replace(/\(.*\)$/, "");
+  if (/천원|만원/.test(f.unit ?? "")) return `${w}${josa(w, "은", "는")} 얼마인가요?`;
+  if (f.unit) return `${w}${josa(w, "은", "는")} 몇 ${f.unit}인가요?`;
+  return `${w}${josa(w, "을", "를")} 입력하세요`;
+}
 
-function itemPages(it) {
-  const m = methodOf(it);
-  const pages = [{ key: "what", label: "무엇", title: "무엇이 탔나요?" }];
-  for (const g of ITEM_GROUPS) {
-    const fields = m.fields.filter((f) => groupOf(f.k) === g.key);
-    if (fields.length) pages.push({ ...g, fields, keys: new Set(fields.map((f) => f.k)) });
-  }
-  pages.push({ key: "check", label: "확인", title: "확인하고 저장" });
-  return pages;
+function itemQuestions(it) {
+  const cat = CAT[it.category], m = methodOf(it);
+  return [
+    { key: "what", label: "무엇", title: `어떤 ${cat.name} 피해인가요?`, hint: CAT_HELP[cat.id] },
+    ...(cat.methods.length > 1 ? [{ key: "method", label: "산정방식", title: "어떻게 계산할까요?", hint: "잘 모르겠으면 '추천'을 고르세요." }] : []),
+    ...m.fields.filter((f) => !AUTO_TEXT.has(f.k)).map((f) => ({ key: f.k, label: f.label, title: questionOf(f), hint: f.type === "loss" ? null : f.hint, field: f })),
+    { key: "check", label: "확인", title: "입력한 내용을 확인하세요" },
+  ];
 }
 
 // 확인 화면에 보일 값
@@ -333,87 +346,158 @@ function shownValue(it, f) {
   return typeof v === "number" ? `${fmt(v)}${f.unit ? " " + f.unit : ""}` : String(v);
 }
 
-function viewItemStep(c, itemId, pageKey) {
+// 위쪽: ‹ 뒤로 · 제목 · 오른쪽 버튼, 그 아래 진행 막대
+function qbar(title, backHash, right) {
+  return h("header", { class: "topbar" },
+    h("button", { class: "back", "aria-label": "이전", onclick: () => go(backHash) }, "‹"),
+    h("h1", {}, title), right ?? h("span"));
+}
+const progress = (n, total) => h("div", { class: "progress", role: "progressbar", "aria-valuenow": n, "aria-valuemax": total },
+  h("i", { style: `width:${Math.round((n / total) * 100)}%` }));
+const markOn = (el) => el.parentElement.querySelectorAll(".opt").forEach((b) => b.classList.toggle("on", b === el));
+
+function viewItemStep(c, itemId, qKey) {
   const it = c.items.find((i) => i.id === itemId);
   if (!it) return location.replace(stepHash(c, "done"));
   const cat = CAT[it.category];
   const save = () => store.putCase(c);
-  const pages = itemPages(it);
-  const i = Math.max(0, pages.findIndex((p) => p.key === (pageKey ?? "what")));
-  const pg = pages[i];
+  const qs = itemQuestions(it);
+  const i = Math.max(0, qs.findIndex((q) => q.key === (qKey ?? "what")));
+  const q = qs[i];
   const back = stepHash(c, it.category);
+  // 산정방식을 바꾸면 질문 목록이 달라지므로 넘어갈 때 다시 계산한다
+  const nextHash = () => { const now = itemQuestions(it); const k = now.findIndex((x) => x.key === q.key); return k >= 0 && k < now.length - 1 ? itemHash(c, it, now[k + 1].key) : back; };
+  const advance = () => setTimeout(() => go(nextHash()), 160);
 
   const info = h("div", { class: "navinfo" });
   const drawInfo = () => {
     const t = tryCalc(it);
-    info.replaceChildren(...[h("span", {}, "이 항목"),
-      t.ok ? h("strong", {}, `${fmt(t.res.amount)}천원`) : h("small", {}, "빈 칸을 채우면 계산됩니다"),
+    info.replaceChildren(...[h("span", {}, "예상 총 피해액"), h("strong", {}, `${fmt(caseResult(c).total)}천원`),
+      h("small", { class: "itemamt" }, t.ok ? `이 항목 ${fmt(t.res.amount)}천원` : "이 항목 계산 전"),
       t.ok && t.warnings.length ? h("small", { class: "warn" }, `⚠ 확인 ${t.warnings.length}`) : null].filter(Boolean));
   };
   const onChange = () => { save(); drawInfo(); };
-  const again = () => { const y = window.scrollY; viewItemStep(c, itemId, pg.key); window.scrollTo(0, y); };
+  const again = () => { const y = window.scrollY; viewItemStep(c, itemId, q.key); window.scrollTo(0, y); };
 
-  let body;
-  if (pg.key === "what") {
-    body = [
-      field("설명(품명·위치)", h("input", { value: it.label, placeholder: "예: 2~3층 내부, 냉장고", oninput: (e) => { it.label = e.target.value; save(); } })),
-      h("div", { class: "field" }, h("span", { class: "lbl" }, "산정방식"),
-        h("div", { class: "methods" }, cat.methods.map((m) => h("button", { type: "button", class: `mopt${m.id === it.method ? " on" : ""}`, onclick: () => {
-          if (m.id === it.method) return;
-          it.method = m.id; applyDefaults(it); save(); again();
-        } }, h("strong", {}, m.name, m.id === cat.def ? h("span", { class: "rec" }, "기본") : null), h("small", {}, m.desc)))),
-        cat.methods.length > 1 ? h("small", { class: "hint" }, "잘 모르겠으면 '기본'을 그대로 두세요.") : null),
-      photoStrip(c, it, save),
-    ];
-  } else if (pg.key === "check") {
-    body = checkPage(c, it, pages);
-  } else {
-    const box = h("div", { class: "fields" });
-    const rerender = () => { const y = window.scrollY; box.replaceChildren(...renderFields(c, it, onChange, rerender, pg.keys).filter(Boolean)); drawInfo(); window.scrollTo(0, y); };
-    rerender();
-    body = box;
-  }
-
-  const last = i === pages.length - 1;
+  const body = q.key === "what" ? whatQ(c, it, save)
+    : q.key === "method" ? methodQ(it, save, advance)
+    : q.key === "check" ? checkPage(c, it, qs)
+    : fieldQ(c, it, q.field, onChange, again, advance);
+  const last = i === qs.length - 1;
   mount(
     h("div", { class: "stickyhead" },
-      topbar(`${cat.icon} ${it.label || cat.name}`, { hash: back, label: cat.name },
-        h("a", { class: "mini", href: itemHash(c, it, "all") }, "한 화면")),
-      stepper(pages, pg.key, (k) => itemHash(c, it, k))),
-    h("main", { class: "page with-nav" }, stepHead(i + 1, pages.length, pg.title, null), body, last ? disclaimer() : null),
-    stepNav({
-      prev: i > 0 ? itemHash(c, it, pages[i - 1].key) : back,
-      next: last ? back : itemHash(c, it, pages[i + 1].key),
-      nextLabel: last ? "✓ 저장하고 돌아가기" : `다음: ${pages[i + 1].label} ›`,
-      info,
-    }));
+      qbar(`${cat.icon} ${it.label || cat.name}`, i > 0 ? itemHash(c, it, qs[i - 1].key) : back, h("a", { class: "mini", href: itemHash(c, it, "all") }, "한 화면")),
+      progress(i + 1, qs.length)),
+    h("main", { class: "page with-nav q" }, stepHead(i + 1, qs.length, q.title, q.hint), body, last ? disclaimer() : null),
+    stepNav({ next: last ? back : () => go(nextHash()), nextLabel: last ? `저장 · ${cat.name} 목록으로` : "다음", info }));
   drawInfo();
 }
 
-function checkPage(c, it, pages) {
+function whatQ(c, it, save) {
+  return [
+    field("설명(품명·위치)", h("input", { class: "bigin", value: it.label, placeholder: "예: 2~3층 내부, 냉장고", oninput: (e) => { it.label = e.target.value; save(); } }),
+      h("small", { class: "hint" }, "조사서에 적힐 이름입니다. 비워 두어도 됩니다.")),
+    photoStrip(c, it, save),
+  ];
+}
+
+function methodQ(it, save, advance) {
+  const cat = CAT[it.category];
+  return h("div", { class: "opts" }, cat.methods.map((m) => h("button", { type: "button", class: `opt${m.id === it.method ? " on" : ""}`, onclick: (e) => {
+    if (m.id !== it.method) { it.method = m.id; applyDefaults(it); save(); }
+    markOn(e.currentTarget); advance();
+  } }, h("strong", {}, m.name, m.id === cat.def ? h("span", { class: "rec" }, "추천") : null), h("small", {}, m.desc))));
+}
+
+function fieldQ(c, it, f, onChange, again, advance) {
+  if (f.type === "loss") return lossQ(it, f, onChange, again, advance);
+  if (f.type === "select" || f.type === "seg") {
+    const opts = f.type === "seg" ? f.options.map((o) => ({ v: o, t: o, d: SEG_DESC[f.k]?.[o] }))
+      : f.source === "facilityRatio" ? D.facilityRatio.levels.map((l) => ({ v: l.ratio, t: `${Math.round(l.ratio * 100)}%`, d: l.desc }))
+      : D.householdGoods.houseType.map((x) => ({ v: x.id, t: x.name }));
+    return [
+      h("div", { class: "opts" }, opts.map((o) => h("button", { type: "button", class: `opt${it[f.k] === o.v ? " on" : ""}`, onclick: (e) => {
+        it[f.k] = o.v; onChange(); markOn(e.currentTarget); advance();
+      } }, h("strong", {}, o.t), o.d ? h("small", {}, o.d) : null))),
+      f.source === "facilityRatio" ? h("small", { class: "hint" }, "기본 전기설비(전등·전열)만 있으면 산정하지 않습니다.") : null,
+    ];
+  }
+  if (f.picker && pickerMainKey(f.picker) === f.k) return pickerQ(c, it, f, onChange, again, advance);
+  const box = h("div", { class: "fields" });
+  const rerender = () => box.replaceChildren(...renderFields(c, it, onChange, rerender, new Set([f.k])).filter(Boolean));
+  rerender();
+  return box;
+}
+
+// 표에서 고르는 질문: 표를 화면 안에 펼쳐 분류 → 행 순서로 고른다. 고르면 다음 질문으로.
+function pickerQ(c, it, f, onChange, again, advance) {
+  const choose = (p) => { Object.assign(it, p); onChange(); advance(); };
+  const has = it[f.k] != null;
+  const chooser = h("div", { class: "inpick" });
+  const autoKeys = methodOf(it).fields.filter((x) => AUTO_TEXT.has(x.k)).map((x) => x.k);
+  const manual = h("div", { class: "fields" });
+  const drawManual = () => manual.replaceChildren(...renderFields(c, it, onChange, drawManual, new Set([f.k, ...autoKeys]), { noPicker: true }).filter(Boolean));
+  drawManual();
+  const tb = tableOfPicker(f.picker);
+  const showChooser = () => { chooser.hidden = false; openPicker(f.picker, c, it, choose, { into: chooser }); };
+  const picked = has ? h("section", { class: "card picked" },
+    h("small", {}, "지금 값"), h("strong", {}, `${fmt(it[f.k])} ${f.unit ?? ""}`.trim()),
+    it.source ? h("small", { class: "src" }, `📖 ${it.source}`) : null,
+    h("button", { type: "button", class: "btn", onclick: (e) => { e.currentTarget.remove(); showChooser(); } }, "다시 고르기")) : null;
+  if (has) chooser.hidden = true; else showChooser();
+  return [
+    picked, chooser,
+    tb ? h("button", { type: "button", class: "btn", onclick: () => shopSheet(c, it, tb, (p) => { Object.assign(it, p); onChange(); again(); }) }, "🛒 표에 없어요 · 쇼핑 검색") : null,
+    h("details", { class: "manual", open: has && !it.source ? true : null }, h("summary", {}, "✏️ 직접 입력"), manual),
+  ];
+}
+
+function lossQ(it, f, onChange, again, advance) {
+  const t = D.lossRate[f.table];
+  const sel = t.options.find((o) => o.id === it.lossOption);
+  return [
+    h("p", { class: "hint" }, `${t.table} — 피해 상황에 가장 가까운 것을 고르세요.`),
+    h("div", { class: "opts" }, t.options.map((o) => h("button", { type: "button", class: `opt lossopt${o.id === it.lossOption ? " on" : ""}`, onclick: (e) => {
+      it.lossOption = o.id; it.lossRate = o.value; delete it.lossReason; // 누르면 그 상황의 기본 손해율로(조정은 이 화면 아래에서)
+      onChange(); markOn(e.currentTarget); advance();
+    } }, h("span", { class: "pct" }, o.min === o.max ? `${o.value}%` : `${o.value}%`, o.min === o.max ? null : h("small", {}, `${o.min}~${o.max}`)), h("span", {}, o.desc), o.note ? h("small", {}, o.note) : null))),
+    sel && sel.min !== sel.max ? h("section", { class: "card adjust1" },
+      h("small", { class: "hint" }, `고른 손해율은 ${sel.min}~${sel.max}% 사이에서 조정할 수 있습니다. 기본값과 다르면 사유를 적으세요.`),
+      field("조정 손해율", h("div", { class: "inrow" }, h("input", { type: "number", min: sel.min, max: sel.max, step: 1, value: it.lossRate,
+        oninput: (e) => { it.lossRate = numOf(e.target.value); onChange(); } }), h("span", { class: "unit" }, "%"))),
+      field("조정 사유", h("input", { value: it.lossReason ?? "", placeholder: "기본값과 다르면 필수", oninput: (e) => { it.lossReason = e.target.value; onChange(); } }))) : null,
+  ];
+}
+
+function checkPage(c, it, qs) {
   const t = tryCalc(it);
   const m = methodOf(it);
-  // 오류가 난 칸이 있는 단계
+  // 채울 질문: 오류가 난 칸 → 그 질문, 표에서 채우는 글자 칸이면 표 질문
   const errField = t.ok ? null : m.fields.find((f) => t.error.includes(f.label));
-  const fixKey = t.ok ? null : /^손해율/.test(t.error) ? "loss" : errField ? groupOf(errField.k) : null;
-  const fix = t.ok ? null : pages.find((p) => p.key === fixKey) ?? pages.find((p) => p.fields?.some((f) => f.type !== "text" && shownValue(it, f) == null));
+  const fixKey = t.ok ? null : /^손해율/.test(t.error) ? "lossRate"
+    : errField ? (AUTO_TEXT.has(errField.k) ? m.fields.find((f) => f.picker)?.k : errField.k)
+    : qs.find((q) => q.field && q.field.type !== "text" && shownValue(it, q.field) == null)?.key;
+  const fix = fixKey ? qs.find((q) => q.key === fixKey) : null;
+  const row = (key, label, value, miss) => h("li", {}, h("a", { class: "row sumrow", href: itemHash(c, it, key) },
+    h("div", { class: "grow" }, h("small", {}, label), h("strong", { class: miss ? "miss" : null }, value)), h("span", { class: "edit" }, "수정")));
   const summary = h("ul", { class: "list" },
-    h("li", {}, h("a", { class: "row sumrow", href: itemHash(c, it, "what") },
-      h("div", { class: "grow" }, h("strong", {}, "무엇"), h("small", {}, [it.label || "(설명 없음)", m.name].join(" · "))), h("span", { class: "edit" }, "수정 ›"))),
-    pages.filter((p) => p.fields).map((p) => h("li", {}, h("a", { class: "row sumrow", href: itemHash(c, it, p.key) },
-      h("div", { class: "grow" }, h("strong", {}, p.label),
-        h("small", {}, p.fields.map((f) => { const v = shownValue(it, f); return v == null ? (f.type === "text" ? null : h("span", { class: "miss" }, `${f.label} 미입력`)) : `${f.label} ${v}`; })
-          .filter(Boolean).flatMap((x, k) => (k ? [" · ", x] : [x])))),
-      h("span", { class: "edit" }, "수정 ›")))));
+    row("what", "무엇", it.label || "(설명 없음)"),
+    qs.some((q) => q.key === "method") ? row("method", "산정방식", m.name) : null,
+    qs.filter((q) => q.field).map((q) => {
+      const v = shownValue(it, q.field);
+      const src = q.field.picker && pickerMainKey(q.field.picker) === q.field.k ? [it.use, it.struct, it.kind, it.industry].filter(Boolean).join(" · ") : "";
+      return row(q.key, q.field.label, v == null ? (q.field.type === "text" ? "(비움)" : "미입력") : src ? `${v} (${src})` : v, v == null && q.field.type !== "text");
+    }));
   return [
     t.ok
       ? h("section", { class: "card rescard" }, h("small", {}, "이 항목 피해액"), h("div", { class: "big-amt" }, fmt(t.res.amount), h("span", {}, "천원")),
           h("p", { class: "formula" }, t.res.formula), t.warnings.map((w) => h("p", { class: "warn" }, "⚠ ", w)))
       : h("section", { class: "card rescard bad" }, h("p", { class: "need" }, t.error),
-          fix ? h("a", { class: "btn primary", href: itemHash(c, it, fix.key) }, `${fix.label} 단계로 가서 채우기 ›`) : null),
+          fix ? h("a", { class: "btn primary", href: itemHash(c, it, fix.key) }, `'${fix.label}' 채우러 가기 ›`) : null),
     summary,
     field("산출과정 메모", h("textarea", { rows: 3, value: it.note ?? "", placeholder: "예: 14층 건물로 주요재료·상태가 '중' 이하이므로 3급 적용", oninput: (e) => { it.note = e.target.value; store.putCase(c); } }),
       h("small", { class: "hint" }, "조사서의 산출과정에 그대로 들어갑니다. 단가·잔가율·손해율 근거는 자동으로 적힙니다.")),
+    h("button", { class: "btn big add", onclick: () => addItem(c, it.category, it.method) }, `＋ ${CAT[it.category].name} 하나 더 추가`),
     h("div", { class: "actions two" },
       h("button", { class: "btn", onclick: async () => {
         const cp = structuredClone(it); cp.id = store.newId(); delete cp.photoIds;
@@ -477,7 +561,7 @@ function viewItemAll(c, itemId) {
 
 const numOf = (v, int) => { if (v === "" || v == null) return undefined; const n = int ? parseInt(v, 10) : parseFloat(String(v).replace(/,/g, "")); return Number.isNaN(n) ? undefined : n; };
 
-function renderFields(c, it, onChange, rerender, only) {
+function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}) {
   const m = methodOf(it);
   const patch = (p) => { Object.assign(it, p); onChange(); rerender(); };
   const override = it.residualRateOverride != null && (!only || only.has("elapsed")) ? h("div", { class: "card note" },
@@ -508,8 +592,8 @@ function renderFields(c, it, onChange, rerender, only) {
       oninput: (e) => { it[f.k] = numOf(e.target.value, isInt); if (f.k === "elapsed") delete it.elapsedNote; onChange(); },
     });
     const btns = h("div", { class: "fbtns" },
-      f.picker ? h("button", { type: "button", class: "btn small", onclick: () => openPicker(f.picker, c, it, patch) }, "📖 표에서 고르기") : null,
-      tableOfPicker(f.picker) ? h("button", { type: "button", class: "btn small", onclick: () => photoFind(c, it, patch, tableOfPicker(f.picker)) }, "📷 사진으로 찾기") : null,
+      f.picker && !noPicker ? h("button", { type: "button", class: "btn small", onclick: () => openPicker(f.picker, c, it, patch) }, "📖 표에서 고르기") : null,
+      tableOfPicker(f.picker) && !noPicker ? h("button", { type: "button", class: "btn small", onclick: () => shopSheet(c, it, tableOfPicker(f.picker), patch) }, "🛒 표에 없음·쇼핑 검색") : null,
       f.helper === "elapsed" ? h("button", { type: "button", class: "btn small", onclick: () => elapsedHelper(c, it, patch) }, "날짜로 계산") : null,
       f.helper === "elapsed" && it.category === "building" && it.method === "standard"
         ? h("button", { type: "button", class: "btn small", onclick: () => compositeHelper(it, patch) }, "복합구조 잔가율") : null);
@@ -739,7 +823,8 @@ function compositeHelper(it, patch) {
 }
 
 // ── 시트(아래에서 올라오는 창) ─────────────────────────
-function sheet(title, ...content) {
+const sheet = (...a) => sheetWin(...a);
+function sheetWin(title, ...content) {
   const close = () => wrap.remove();
   const wrap = h("div", { class: "sheet-wrap", onclick: (e) => { if (e.target === wrap) close(); } },
     h("div", { class: "sheet" },
@@ -749,40 +834,50 @@ function sheet(title, ...content) {
   return close;
 }
 
-function searchList({ placeholder, items, text, render, limit = 80, chips, query = "" }) {
+function searchList({ placeholder, items, text, render, limit = 80, chips, query = "", drill = false }) {
   const body = h("div");
   let q = [], chip = null;
+  let picking = drill && !!chips && !query; // 분류부터 고르는 중
   const setQ = (v) => { q = v.split(/\s+/).map(norm).filter(Boolean); };
   const input = h("input", { type: "search", class: "search", placeholder, value: query, oninput: (e) => { setQ(e.target.value); draw(); } });
   setQ(query);
-  const chipBox = chips ? h("div", { class: "chips wrap" }, ["전체", ...chips].map((cName) =>
+  const chipBox = chips && !drill ? h("div", { class: "chips wrap" }, ["전체", ...chips].map((cName) =>
     h("button", { class: `chip ${cName === "전체" ? "on" : ""}`, onclick: (e) => {
       chip = cName === "전체" ? null : cName;
       chipBox.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b === e.target)); draw();
     } }, cName))) : null;
   function draw() {
+    if (picking && !q.length) {
+      body.replaceChildren(h("div", { class: "opts grid" }, chips.map((cName) => h("button", { type: "button", class: "opt", onclick: () => { chip = cName; picking = false; draw(); } },
+        h("strong", {}, cName), h("small", {}, `${items.filter((x) => x.__chip === cName).length}개`)))));
+      return;
+    }
     const hits = items.filter((x) => (!chip || x.__chip === chip) && (!q.length || ((t) => q.every((w) => t.includes(w)))(norm(text(x)))));
     body.replaceChildren(
+      drill && chips ? h("button", { type: "button", class: "btn small backcat", onclick: () => { chip = null; picking = true; input.value = ""; setQ(""); draw(); } }, `‹ 분류 다시 고르기${chip ? ` (지금: ${chip})` : ""}`) : null,
       h("small", { class: "hint" }, `${hits.length}건${hits.length > limit ? ` 중 ${limit}건 표시 — 검색어를 더 넣으세요` : ""}`),
       h("ul", { class: "list pick" }, hits.slice(0, limit).map(render)));
   }
   draw();
-  setTimeout(() => input.focus(), 50);
+  if (!drill) setTimeout(() => input.focus(), 50);
   return h("div", {}, input, chipBox, body);
 }
 
 const pickRow = (main, sub, onclick, extra) => h("li", {}, h("button", { class: "row", onclick }, h("div", { class: "grow" }, h("strong", {}, main), sub ? h("small", {}, sub) : null), extra));
 
-async function openPicker(id, c, it, patch, { query = "" } = {}) {
+async function openPicker(id, c, it, patch, { query = "", into = null } = {}) {
   let close;
   const done = (p) => { close(); patch(p); };
+  // into가 있으면 아래 창 대신 그 자리에 펼친다(한 질문씩 화면)
+  const sheet = into ? (title, ...content) => { into.replaceChildren(h("p", { class: "lbl" }, title), ...content); return () => {}; } : sheetWin;
+  const drill = !!into;
   const label = (t) => (it.label ? {} : { label: t });
 
   if (id === "building") {
     const rows = (await table("buildingUnitCost")).rows;
     rows.forEach((r) => (r.__chip = r.cat));
     close = sheet("건물신축단가 (별표4)", searchList({
-      placeholder: "용도·구조 검색 (예: 아파트 고층, 판넬)", items: rows, chips: [...new Set(rows.map((r) => r.cat))],
+      placeholder: "용도·구조 검색 (예: 아파트 고층, 판넬)", items: rows, chips: [...new Set(rows.map((r) => r.cat))], drill,
       text: (r) => `${r.cat} ${r.use} ${r.struct}`,
       render: (r) => pickRow(`${r.use} · ${r.struct}`, `${r.cat} · ${fmt(r.price)}천원/㎡ · 내용연수 ${r.life}년`,
         () => done({ unitPrice: r.price, life: r.life, use: r.use, struct: r.struct, source: `별표4 ${r.use} ${r.struct} ${fmt(r.price)}천원/㎡, 내용연수 ${r.life}년` })),
@@ -793,12 +888,12 @@ async function openPicker(id, c, it, patch, { query = "" } = {}) {
       bs.length ? h("ul", { class: "list pick" }, bs.map((b) => pickRow(b.label || "건물", `${fmt(b.unitPrice)}천원/㎡ · 내용연수 ${b.life ?? "-"}년`,
         () => done({ unitPrice: b.unitPrice, life: b.life, source: b.source ?? "같은 사건의 건물 단가" })))) :
         h("p", { class: "empty" }, "이 사건에 건물 항목이 없습니다."),
-      h("button", { class: "btn", onclick: () => { close(); openPicker("building", c, it, patch); } }, "별표4에서 직접 고르기"));
+      h("button", { class: "btn", onclick: () => { close(); openPicker("building", c, it, patch, { into }); } }, "별표4에서 직접 고르기"));
   } else if (id === "facilityUnit") {
     const list = flattenFacility(await table("facilityUnitCost"));
     list.forEach((x) => (x.__chip = x.group));
     close = sheet("부대설비 단가 (별표5)", searchList({
-      placeholder: "설비·용도 검색 (예: P형 아파트, 옥내소화전)", items: list, chips: [...new Set(list.map((x) => x.group))],
+      placeholder: "설비·용도 검색 (예: P형 아파트, 옥내소화전)", items: list, chips: [...new Set(list.map((x) => x.group))], drill,
       text: (x) => `${x.group} ${x.label}`,
       render: (x) => h("li", { class: "multi" }, h("div", {}, h("strong", {}, x.label), h("small", {}, `${x.group} · ${x.unit}`), x.caution ? h("small", { class: "warn" }, x.caution) : null),
         h("div", { class: "seg" }, x.choices.map((ch) => h("button", { onclick: () => done({ unitPrice: ch.value, kind: x.label, source: `별표5 ${x.label} ${ch.label} ${fmt(ch.value)}천원/${x.unit}` }) }, `${ch.label} ${fmt(ch.value)}`)))),
@@ -830,10 +925,10 @@ async function openPicker(id, c, it, patch, { query = "" } = {}) {
     rows.forEach((r) => (r.__chip = r.cat ?? null));
     const chips = [...new Set(rows.map((r) => r.cat).filter(Boolean))];
     close = sheet(title, searchList({
-      placeholder: "품명·규격 검색 (예: 냉장고 800, 에어컨 벽걸이)", items: rows, chips: chips.length ? chips : null, query,
+      placeholder: "품명·규격 검색 (예: 냉장고 800, 에어컨 벽걸이)", items: rows, chips: chips.length ? chips : null, query, drill,
       text: (r) => `${r.cat ?? ""} ${r.item}`,
       render: (r) => pickRow(r.item, `${r.cat ? r.cat + " · " : ""}${fmt(r.price)}천원 · 내용연수 ${r.life}년`, () => done(priceRowPatch(it, r, tb))),
-    }), h("p", { class: "hint" }, "표에 없는 품목은 '📷 사진으로 찾기' → 쇼핑 검색으로 조사자 확인가를 넣거나, 직접 입력하고 근거를 '조사자 확인가'로 고릅니다."));
+    }), h("p", { class: "hint" }, "표에 없는 품목은 '🛒 쇼핑 검색'으로 조사자 확인가를 넣거나, 직접 입력하고 근거를 '조사자 확인가'로 고릅니다."));
   } else if (id === "turnover") {
     const t = await table("inventoryTurnover");
     close = sheet("재고자산회전율 (별표11, 2016년)", searchList({ placeholder: "업종 검색", items: t.rows, text: (x) => `${x.code} ${x.industry} ${x.size}`,
@@ -1052,22 +1147,19 @@ function applyHousehold(c) {
     });
 }
 
-// ── 사진 시가조사표 (5단계) ───────────────────────────
-// 사진 → (동의) → AI가 품명·형식·용량 추정 → 별표8~10 후보 행 → 조사자가 확정.
-// 표에 없으면 쇼핑 검색으로 조사자 확인가를 넣는다. 사진은 기기에만 저장한다.
+// ── 시가조사표·현장사진·쇼핑 검색 (5단계) ─────────────
+// 재구입비는 별표8~10 시가조사표 행에서 고른다. 표에 없으면 쇼핑 검색으로 조사자 확인가를 넣는다.
+// 현장사진은 기록용으로 이 기기에만 저장하고 밖으로 보내지 않는다(AI 식별 없음).
 
-// 시가조사표 행을 항목에 넣는 값(표에서 고르기·사진 후보 공통)
+// 시가조사표 행을 항목에 넣는 값
 function priceRowPatch(it, r, tb, extra = {}) {
   return {
     price: r.price, life: r.life, replacementCost: it.method === "repair" ? r.price : it.replacementCost,
     spec: r.spec || it.spec, source: `${TABLE_TITLE[tb]} ${r.item} ${fmt(r.price)}천원, 내용연수 ${r.life}년`,
-    lifeSource: undefined, priceSourceType: "시가조사표", priceDate: today(), aiNote: undefined,
+    lifeSource: undefined, priceSourceType: "시가조사표", priceDate: today(),
     ...(it.label ? {} : { label: r.name }), ...extra,
   };
 }
-const aiDesc = (ai) => [ai.name, ai.spec, ai.size, [ai.maker, ai.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
-const aiNoteOf = (ai, model) => `사진 식별(AI 참고, ${model ?? "Claude"}): ${aiDesc(ai)}, 신뢰도 ${CONFIDENCE[ai.confidence] ?? "-"} — 조사자가 확인해 확정`;
-const withMaker = (spec, ai) => [spec, [ai.maker, ai.model].filter(Boolean).join(" ")].filter(Boolean).join(" / ");
 
 let refreshStrip = null; // 지금 보이는 항목 화면의 사진 줄 다시 그리기
 
@@ -1128,12 +1220,10 @@ async function addPhoto(c, it) {
 
 function photoView(c, it, ph) {
   const url = URL.createObjectURL(ph.blob);
-  const tb = tableOfPicker(methodOf(it)?.fields.find((f) => tableOfPicker(f.picker))?.picker);
   const close = sheet("현장사진",
     h("img", { class: "photo-full", src: url, alt: "현장사진" }),
     h("small", { class: "hint" }, `${ph.takenAt.slice(0, 16).replace("T", " ")} · ${ph.w}×${ph.h}`),
-    h("div", { class: "actions two" },
-      tb ? h("button", { class: "btn primary", onclick: () => { close(); URL.revokeObjectURL(url); photoFind(c, it, null, tb, ph); } }, "이 사진으로 시가조사표 찾기") : null,
+    h("div", { class: "actions" },
       h("button", { class: "btn danger", onclick: async () => {
         if (!confirm("이 사진을 지울까요?")) return;
         await store.deletePhoto(ph.id);
@@ -1143,119 +1233,16 @@ function photoView(c, it, ph) {
       } }, "사진 삭제")));
 }
 
-// 보내기 전 알림·동의(사건마다 '다시 묻지 않음'을 고를 수 있음)
-function photoConsent(c) {
-  if (c.photoConsent) return Promise.resolve(true);
-  return new Promise((res) => {
-    const remember = h("input", { type: "checkbox" });
-    const finish = async (ok) => {
-      if (ok && remember.checked) { c.photoConsent = new Date().toISOString(); await store.putCase(c); }
-      close(); res(ok);
-    };
-    const close = sheet("사진을 AI로 보내기 전에",
-      h("ul", { class: "consent" },
-        h("li", {}, h("strong", {}, "보내는 곳: "), "중계 서버를 거쳐 Anthropic의 Claude AI"),
-        h("li", {}, h("strong", {}, "보내는 것: "), "이 사진 1장(축소, 촬영 위치정보 제거)과 시가조사표 품명 목록"),
-        h("li", {}, h("strong", {}, "보내지 않는 것: "), "주소·피해 내용·금액·조사자 정보"),
-        h("li", {}, "사람 얼굴·신분증·서류·차량번호가 찍혔으면 보내지 마세요."),
-        h("li", {}, "AI 결과는 참고용입니다. 단가는 조사자가 시가조사표 행 또는 확인가로 확정합니다.")),
-      h("label", { class: "check" }, remember, " 이 사건에서는 다시 묻지 않음"),
-      h("div", { class: "actions two" },
-        h("button", { class: "btn", onclick: () => finish(false) }, "보내지 않음"),
-        h("button", { class: "btn primary", onclick: () => finish(true) }, "동의하고 보내기")));
-  });
-}
-
-const blobToBase64 = (blob) => new Promise((res, rej) => {
-  const r = new FileReader();
-  r.onload = () => res(String(r.result).split(",")[1]);
-  r.onerror = () => rej(r.error);
-  r.readAsDataURL(blob);
-});
-
-// '📷 사진으로 찾기' — 사진 고르기 → 동의 → AI 식별 → 후보
-async function photoFind(c, it, patch, tb, photo) {
-  patch ??= (p) => { Object.assign(it, p); store.putCase(c).then(() => route()); };
-  const pickTable = () => openPicker(`price:${tb}`, c, it, patch);
-  let ph = photo;
-  if (!ph) {
-    // 사진이 없으면 기다림 없이 바로 촬영 창을 연다(휴대폰은 누른 순간에만 파일 창을 허용)
-    ph = it.photoIds?.length ? await choosePhoto(c, it) : await addPhoto(c, it);
-    refreshStrip?.();
-    if (!ph) return;
-  }
-  if (!relaySettings().url) {
-    toast("설정에서 중계 서버 주소를 먼저 넣으세요. 사진은 저장해 두었습니다.");
-    return pickTable();
-  }
-  if (!(await photoConsent(c))) return pickTable();
-
-  const closeWait = sheet("사진 식별 중", h("p", { class: "hint" }, "AI가 사진을 보고 있습니다… (보통 10~30초)"));
-  let d, rows;
-  try {
-    rows = (await table(TABLE_FILE[tb])).rows;
-    d = await relayPost("/identify", { image: await blobToBase64(ph.blob), mediaType: "image/jpeg", table: tb, vocab: vocabOf(rows) }, { timeout: 90000 });
-  } catch (e) {
-    closeWait();
-    const close = sheet("사진 식별 실패", h("p", { class: "need" }, e.message),
-      h("button", { class: "btn primary", onclick: () => { close(); pickTable(); } }, "표에서 직접 고르기"));
-    return;
-  }
-  closeWait();
-  aiResultSheet(c, it, tb, d, rows, patch);
-}
-
-function choosePhoto(c, it) {
-  return new Promise((res) => {
-    const done = (v) => { close(); res(v); };
-    const box = h("div", { class: "photos" });
-    const close = sheet("어느 사진으로 찾을까요?", box,
-      h("button", { class: "btn primary", onclick: () => done(addPhoto(c, it)) }, "📷 새로 찍기·고르기"),
-      h("button", { class: "btn", onclick: () => done(null) }, "취소"));
-    store.casePhotos(c.id).then((all) => box.replaceChildren(...(it.photoIds ?? []).map((id) => all.find((p) => p.id === id)).filter(Boolean).map((ph) => {
-      const url = URL.createObjectURL(ph.blob);
-      return h("button", { type: "button", class: "thumb big", onclick: () => done(ph) }, h("img", { src: url, alt: "현장사진", onload: () => URL.revokeObjectURL(url) }));
-    })));
-  });
-}
-
-function aiResultSheet(c, it, tb, d, rows, patch) {
-  const block = (ai) => {
-    const cands = matchPriceRows(ai, rows, { limit: 6 });
-    const extra = { aiNote: aiNoteOf(ai, d.model) };
-    return h("section", { class: "card ai" },
-      h("strong", {}, ai.name),
-      h("small", {}, [ai.spec, ai.size, [ai.maker, ai.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ") || "형식·용량 미확인"),
-      h("small", { class: "hint" }, `신뢰도 ${CONFIDENCE[ai.confidence] ?? "-"}${ai.evidence ? ` — ${ai.evidence}` : ""}`),
-      h("div", { class: "lbl" }, `${TABLE_TITLE[tb]} 후보 (눌러서 적용)`),
-      cands.length
-        ? h("ul", { class: "list pick" }, cands.map(({ row, why }) =>
-            pickRow(row.item, `${fmt(row.price)}천원 · 내용연수 ${row.life}년${why.length ? ` · ${why.join(", ")}` : ""}`, () => {
-              close(); patch(priceRowPatch(it, row, tb, { ...extra, spec: withMaker(row.spec || it.spec, ai) })); toast("시가조사표 단가를 넣었습니다");
-            })))
-        : h("p", { class: "hint" }, "표에서 맞는 품명을 찾지 못했습니다."),
-      h("div", { class: "actions two" },
-        h("button", { class: "btn", onclick: () => { close(); openPicker(`price:${tb}`, c, it, patch, { query: ai.tableNames[0] ?? ai.name }); } }, "표 전체 보기"),
-        h("button", { class: "btn", onclick: () => { close(); shopSheet(c, it, tb, ai, d.model, cands[0]?.row, patch); } }, "표에 없음·쇼핑 검색")));
-  };
-  const close = sheet("사진 식별 결과 (참고)",
-    d.mock ? h("p", { class: "warn" }, "모의 응답입니다(실제 사진을 보지 않음).") : null,
-    d.items.length ? d.items.map(block) : h("p", { class: "need" }, "물품을 알아보지 못했습니다. 표에서 직접 고르세요."),
-    d.note ? h("p", { class: "hint" }, `AI 메모: ${d.note}`) : null,
-    d.items.length ? null : h("button", { class: "btn primary", onclick: () => { close(); openPicker(`price:${tb}`, c, it, patch); } }, "표에서 직접 고르기"),
-    h("p", { class: "disclaimer" }, "AI 추정은 참고용입니다. 단가는 시가조사표 행 또는 조사자 확인가로 확정하세요."));
-}
-
 // 표에 없는 품목 — 쇼핑 검색 → 조사자 확인가
-function shopSheet(c, it, tb, ai, model, near, patch) {
-  const q = h("input", { class: "text", value: shopQuery(ai), oninput: () => drawLinks() });
+function shopSheet(c, it, tb, patch) {
+  const q = h("input", { class: "text", value: [it.label, it.spec].filter(Boolean).join(" "), placeholder: "예: 양문형 냉장고 830L", oninput: () => drawLinks() });
   const links = h("div", { class: "actions two" });
   const drawLinks = () => links.replaceChildren(...shopLinks(q.value.trim()).map((l) => h("a", { class: "btn", href: l.url, target: "_blank", rel: "noopener noreferrer" }, `${l.name} ↗`)));
   drawLinks();
   const list = h("div");
   const priceIn = h("input", { type: "text", inputMode: "decimal", placeholder: "천원" });
   const srcIn = h("input", { class: "text", placeholder: "예: 네이버 쇼핑 '○○ 830L' 3건 중앙값" });
-  const lifeIn = h("input", { type: "text", inputMode: "numeric", placeholder: "년", value: it.life ?? near?.life ?? "" });
+  const lifeIn = h("input", { type: "text", inputMode: "numeric", placeholder: "년", value: it.life ?? "" });
   const out = h("div");
   const picked = new Set();
   const useSelected = (items) => {
@@ -1286,7 +1273,7 @@ function shopSheet(c, it, tb, ai, model, near, patch) {
     field("조사자 확인가(1개)", h("div", { class: "inrow" }, priceIn, h("span", { class: "unit" }, "천원"))),
     field("확인 출처", srcIn),
     field("내용연수", h("div", { class: "inrow" }, lifeIn, h("span", { class: "unit" }, "년")),
-      near ? h("small", { class: "hint" }, `유사품 ${TABLE_TITLE[tb]} '${near.item}' 내용연수 ${near.life}년`) : null),
+      h("small", { class: "hint" }, `${TABLE_TITLE[tb]}의 유사품 내용연수를 넣으세요(📖 표에서 고르기로 확인)`)),
     out,
     h("button", { class: "btn primary", onclick: () => {
       const k = numOf(priceIn.value), life = numOf(lifeIn.value, true);
@@ -1294,11 +1281,8 @@ function shopSheet(c, it, tb, ai, model, near, patch) {
       const src = srcIn.value.trim() || `쇼핑 검색 '${q.value.trim()}'`;
       patch({
         [it.method === "repair" ? "replacementCost" : "price"]: k,
-        ...(life ? { life } : {}),
-        lifeSource: life && near && life === near.life ? `${TABLE_TITLE[tb]} 유사품 '${near.item}' 내용연수 ${life}년` : undefined,
+        ...(life ? { life } : {}), lifeSource: undefined,
         source: `조사자 확인가 ${fmt(k)}천원 — ${src}`, priceSourceType: "조사자 확인가", priceDate: today(),
-        spec: [ai.spec, ai.size, ai.maker, ai.model].filter(Boolean).join(" ") || it.spec,
-        aiNote: aiNoteOf(ai, model), ...(it.label ? {} : { label: ai.name }),
       });
       close(); toast("조사자 확인가를 넣었습니다");
     } }, "이 값으로 넣기"),
@@ -1382,9 +1366,8 @@ function viewTrial(c) {
       h("button", { class: "btn small", onclick: (e) => { showAll = !showAll; e.target.textContent = showAll ? "앱에 없는 서식 숨기기" : "모든 서식 보기(앱에 없는 서식 포함)"; drawRows(); } }, "모든 서식 보기(앱에 없는 서식 포함)"),
       h("section", { class: "card" }, h("h2", {}, "현장 사용 기록"),
         field("현장 입력 소요", h("div", { class: "inrow" }, h("input", { type: "text", inputMode: "numeric", value: t.minutes ?? "", oninput: (e) => { t.minutes = numOf(e.target.value, true); save(); } }), h("span", { class: "unit" }, "분")),
-          h("small", { class: "hint" }, "앱에 사건을 입력하는 데 걸린 시간(주소 조회·사진 포함)")),
+          h("small", { class: "hint" }, "앱에 사건을 입력하는 데 걸린 시간(주소 조회·사진 촬영 포함)")),
         check("address", "주소 조회(건축물대장·실거래가)를 썼음"),
-        check("photo", "사진 식별을 썼음"),
         field("의견·개선점", h("textarea", { rows: 3, value: t.opinion ?? "", placeholder: "불편했던 점, 국가화재정보시스템과 다른 판단, 추가할 기능 등", oninput: (e) => { t.opinion = e.target.value; save(); } })),
         field("상태", statusSeg)),
       h("div", { class: "actions two" },
@@ -1414,7 +1397,7 @@ async function viewTrialAll() {
             stat("총액 차이율 최대", pct(ag.maxAbsTotalRate)),
             stat("원인 미기재", `${ag.unexplained}줄`),
             stat("평균 입력 소요", ag.avgMinutes == null ? "-" : `${Math.round(ag.avgMinutes * 10) / 10}분 (${ag.minutesN}건)`),
-            stat("주소 조회 / 사진 식별 사용", `${ag.usedAddress} / ${ag.usedPhoto}건`))),
+            stat("주소 조회 사용", `${ag.usedAddress}건`))),
         h("section", { class: "card" }, h("h2", {}, "차이 원인"),
           ag.causes.length ? h("ul", { class: "bars" }, ag.causes.map(([k, v]) => h("li", {}, h("span", {}, k), h("span", { class: "bar", style: `width:${Math.max(6, (v / maxCause) * 100)}%` }), h("strong", {}, `${v}`))))
             : h("p", { class: "hint" }, "아직 고른 원인이 없습니다.")),
@@ -1454,13 +1437,13 @@ function viewSettings() {
               const d = await relay("/health");
               const yn = (b) => (b ? "있음" : "없음");
               out.replaceChildren(h("p", {}, "✅ 연결됨", d.mock ? " — 모의 자료(실제 건물 정보가 아님)" : ""),
-                h("p", { class: "hint" }, `도로명주소 키 ${yn(d.keys.juso)} · 공공데이터포털 키 ${yn(d.keys.dataGoKr)} · 브이월드 키 ${yn(d.keys.vworld)} · 사진 인식 ${yn(d.keys.ai)} · 쇼핑 검색 키 ${yn(d.keys.shop)}`));
+                h("p", { class: "hint" }, `도로명주소 키 ${yn(d.keys.juso)} · 공공데이터포털 키 ${yn(d.keys.dataGoKr)} · 브이월드 키 ${yn(d.keys.vworld)} · 쇼핑 검색 키 ${yn(d.keys.shop)}`));
             } catch (e) { out.replaceChildren(h("p", { class: "need" }, e.message)); }
           } }, "연결 확인")),
         out),
       h("section", { class: "card" }, h("h2", {}, "보내는 정보"),
         h("p", { class: "hint" }, "주소 검색어, 지번 코드, 동·호, 계약월만 보냅니다. 피해 내용·금액·조사자 정보는 보내지 않으며, 사건 자료는 이 기기에만 저장됩니다."),
-        h("p", { class: "hint" }, "사진 식별: '📷 사진으로 찾기'에서 동의한 사진 1장(축소·위치정보 제거)과 시가조사표 품명 목록만 AI(Anthropic Claude)로 보냅니다. 사진은 이 기기에 저장되고 백업 파일에는 들어가지 않습니다. 쇼핑 검색은 품명·모델명만 보냅니다.")),
+        h("p", { class: "hint" }, "AI 기능은 없습니다. 현장사진은 이 기기에만 저장되고 밖으로 보내지 않습니다(백업 파일에도 들어가지 않음). 쇼핑 검색은 검색어(품명·모델명)만 보냅니다.")),
       disclaimer()));
 }
 

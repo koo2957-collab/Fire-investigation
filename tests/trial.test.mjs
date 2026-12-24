@@ -43,14 +43,14 @@ test("사건 비교: 일치 줄 수·총액 차이·원인 미기재", () => {
 
 test("여러 사건 집계와 결과표(CSV)", () => {
   const a = { name: "○○아파트", address: "부산 사하구", fireDate: "2026-12-01", trial: { unit: "천원", nfds: { total: 45139 }, minutes: 6, features: { address: true } } };
-  const b = { name: "△△공장", fireDate: "2026-11-15", trial: { unit: "천원", nfds: { s1: 16000, total: 44000 }, causes: { s1: ["단가 선택", "손해율"], total: ["단가 선택"] }, minutes: 10, features: { photo: true }, opinion: "공장 \"판넬\" 단가, 확인" } };
+  const b = { name: "△△공장", fireDate: "2026-11-15", trial: { unit: "천원", nfds: { s1: 16000, total: 44000 }, causes: { s1: ["단가 선택", "손해율"], total: ["단가 선택"] }, minutes: 10, features: {}, opinion: "공장 \"판넬\" 단가, 확인" } };
   const list = [a, b].map((x) => ({ ...x, cmp: compareCase(appAmounts(sum), x.trial) }));
   const g = aggregate([...list, { name: "미비교", trial: {}, cmp: compareCase(appAmounts(sum), {}) }]);
   assert.deepEqual([g.cases, g.compared, g.totalMatched, g.rows, g.matched], [3, 2, 1, 3, 1]);
   assert.deepEqual(g.causes, [["단가 선택", 2], ["손해율", 1]]);
   assert.equal(g.avgMinutes, 8);
   assert.equal(Math.round(g.maxAbsTotalRate * 100) / 100, 2.59);
-  assert.deepEqual([g.usedAddress, g.usedPhoto, g.unexplained], [1, 1, 0]);
+  assert.deepEqual([g.usedAddress, g.unexplained], [1, 0]);
 
   const csv = trialCSV(list);
   assert.ok(csv.startsWith("\uFEFF사건,화재 연월,비교 줄"), "엑셀용 BOM");

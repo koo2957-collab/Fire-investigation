@@ -79,13 +79,12 @@ export function aggregate(list) {
     unexplained: done.reduce((a, x) => a + x.cmp.unexplained.length, 0),
     avgMinutes: avg(mins), minutesN: mins.length,
     usedAddress: done.filter((x) => x.trial?.features?.address).length,
-    usedPhoto: done.filter((x) => x.trial?.features?.photo).length,
   };
 }
 
 // 결과표(CSV, 엑셀에서 열림). 기본은 대상명·주소를 빼고 '사건 01'처럼 적는다.
 export function trialCSV(list, { includeNames = false } = {}) {
-  const head = ["사건", "화재 연월", "비교 줄", "앱(천원)", "국가화재정보시스템(천원)", "차이(천원)", "차이율(%)", "판정", "차이 원인", "원인 메모", "입력 소요(분)", "주소 조회", "사진 식별", "상태", "의견"];
+  const head = ["사건", "화재 연월", "비교 줄", "앱(천원)", "국가화재정보시스템(천원)", "차이(천원)", "차이율(%)", "판정", "차이 원인", "원인 메모", "입력 소요(분)", "주소 조회", "상태", "의견"];
   const q = (v) => {
     const s = String(v ?? "");
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -98,7 +97,7 @@ export function trialCSV(list, { includeNames = false } = {}) {
     for (const r of x.cmp.rows) {
       if (r.status === "미입력" && !r.app) continue;
       lines.push([who, (x.fireDate ?? "").slice(0, 7), r.label, num(r.app, 3), num(r.nfds, 3), num(r.diff, 3), num(r.rate, 2), r.status,
-        r.causes.join("; "), r.note, t.minutes ?? "", t.features?.address ? "예" : "", t.features?.photo ? "예" : "", t.status ?? "", t.opinion ?? ""]);
+        r.causes.join("; "), r.note, t.minutes ?? "", t.features?.address ? "예" : "", t.status ?? "", t.opinion ?? ""]);
     }
   });
   return "\uFEFF" + lines.map((l) => l.map(q).join(",")).join("\r\n");

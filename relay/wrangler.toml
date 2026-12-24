@@ -8,16 +8,11 @@ compatibility_date = "2026-01-01"
 ALLOWED_ORIGINS = "https://example.github.io"
 # 브이월드 인증키 발급 때 등록한 서비스 URL(도메인)
 VWORLD_DOMAIN = ""
-# 사진 식별 모델과 생각 깊이(low | medium | high)
-AI_MODEL = "claude-opus-5-5"
-AI_EFFORT = "medium"
 
 # 인증키는 여기 적지 말고 비밀값으로 넣는다:
 #   npx wrangler secret put JUSO_KEY        (도로명주소 검색 API 승인키)
 #   npx wrangler secret put DATA_GO_KR_KEY  (공공데이터포털 일반 인증키 — Decoding)
 #   npx wrangler secret put VWORLD_KEY      (브이월드 인증키)
-#   npx wrangler secret put APP_TOKEN       (앱 설정 화면에 넣을 접근코드, 아무 긴 문자열 — 사진 식별은 이것이 있어야 열림)
-#   npx wrangler secret put ANTHROPIC_API_KEY   (사진 식별, Claude API 키)
+#   npx wrangler secret put APP_TOKEN       (앱 설정 화면에 넣을 접근코드, 아무 긴 문자열)
 #   npx wrangler secret put NAVER_CLIENT_ID     (네이버 쇼핑 검색, 선택)
 #   npx wrangler secret put NAVER_CLIENT_SECRET
-# 배포 전 프로그램 폴더(맨 위)에서 npm install — @anthropic-ai/sdk 를 함께 묶어 올린다.
