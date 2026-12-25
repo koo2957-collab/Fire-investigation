@@ -256,6 +256,17 @@ try {
   expect("백업 가져오기: 사건 추가, 총 774천원(704×1.1)", r.includes("가져온 사건") && r.includes("774천원"), r);
   await shot("12-list-imported");
 
+  // 첫 화면 사건 삭제: 취소하면 그대로, 확인하면 그 사건만 지워진다
+  r = await ev(`const names = () => [...document.querySelectorAll(".caserow strong")].map((e) => e.textContent);
+    const del = () => [...document.querySelectorAll(".caserow")].find((e) => e.innerText.includes("가져온 사건")).querySelector(".casedel");
+    const orig = window.confirm; let msg = ""; const before = names();
+    window.confirm = (m) => { msg = m; return false; }; del().click(); await T.sleep(400); const kept = names();
+    window.confirm = () => true; del().click(); await T.sleep(600); const after = names();
+    window.confirm = orig; return { msg, before, kept, after, hash: location.hash };`);
+  expect("첫 화면 삭제: 이름·금액 확인, 취소하면 유지", r.msg.includes("가져온 사건") && r.msg.includes("774천원") && r.kept.join() === r.before.join(), JSON.stringify(r));
+  expect("첫 화면 삭제: 확인하면 그 사건만 삭제", r.before.length > 1 && r.after.join() === r.before.filter((x) => x !== "가져온 사건").join() && r.hash === "#/", JSON.stringify(r));
+  await shot("12b-list-deleted");
+
   // ── 4단계 주소 연동 (모의 중계 서버) ──
   await ev(`location.hash = "#/settings"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("연결 확인"); await T.sleep(800);`);
   r = await ev(`return document.querySelector("main").innerText;`);

@@ -97,13 +97,22 @@ async function viewList() {
       cases.length === 0 ? h("p", { class: "empty" }, "저장된 사건이 없습니다.") :
         h("ul", { class: "list" }, cases.map((c) => {
           const r = caseResult(c);
-          return h("li", {}, h("a", { href: `#/case/${c.id}`, class: "row" },
+          return h("li", { class: "caserow" }, h("a", { href: `#/case/${c.id}`, class: "row" },
             h("div", { class: "grow" },
               h("strong", {}, c.name || "(대상명 없음)"),
               h("small", {}, [c.fireDate, c.address].filter(Boolean).join(" · ") || "날짜·주소 미입력")),
-            h("div", { class: "amt" }, `${fmt(r.total)}천원`, r.incomplete ? h("small", { class: "warn" }, `미완성 ${r.incomplete}`) : null)));
+            h("div", { class: "amt" }, `${fmt(r.total)}천원`, r.incomplete ? h("small", { class: "warn" }, `미완성 ${r.incomplete}`) : null)),
+            h("button", { type: "button", class: "btn danger casedel", title: "사건 삭제", "aria-label": `${c.name || "대상명 없는 사건"} 삭제`, onclick: () => removeCase(c, r.total) }, "🗑"));
         })),
       disclaimer()));
+}
+
+// 첫 화면에서 사건 삭제 — 잘못 누르지 않게 이름·금액을 보여 주고 확인받는다
+async function removeCase(c, total) {
+  if (!confirm(`'${c.name || "(대상명 없음)"}' (${fmt(total)}천원) 사건을 삭제할까요?\n현장사진도 함께 지워지며 되돌릴 수 없습니다.`)) return;
+  await store.deleteCase(c.id);
+  await route();
+  toast("사건을 삭제했습니다.");
 }
 
 async function newCase() {
