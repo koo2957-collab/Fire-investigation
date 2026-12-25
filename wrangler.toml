@@ -1,0 +1,9 @@
+# 앱(정적 파일) 배포 설정 — 먼저 `npm run build:site`로 dist/를 만든 뒤 이 폴더에서 `npx wrangler deploy`
+# 중계 서버 설정은 relay/wrangler.toml 에 따로 있다.
+name = "fire-damage-app"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./dist"
