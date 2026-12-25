@@ -163,7 +163,7 @@ export function explain(it, r, D) {
   const fr = FINAL_RESIDUAL[it.category];
 
   if (it.source) lines.push(`단가 근거: ${it.source}`);
-  if (it.priceSourceType) lines.push(`재구입비 근거 종류: ${it.priceSourceType}${it.priceDate ? ` (조회일 ${it.priceDate})` : ""}`);
+  if (it.priceSourceType) lines.push(`${it.category === "vehicle" ? "시세 근거" : "재구입비 근거 종류"}: ${it.priceSourceType}${it.priceDate ? ` (조회일 ${it.priceDate})` : ""}`);
   if (it.photoIds?.length) lines.push(`현장사진 ${it.photoIds.length}장(조사 기기 보관)`);
   if (it.lifeSource) lines.push(`내용연수 근거: ${it.lifeSource}`);
   if (key === "facility:simple")

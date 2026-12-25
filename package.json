@@ -5,7 +5,7 @@
   "description": "화재피해액 산정 모바일 웹앱 (근거: 2026 화재피해액 산정매뉴얼)",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/examples.test.mjs tests/rules.test.mjs tests/report.test.mjs tests/lookup.test.mjs tests/photo.test.mjs tests/scenarios.test.mjs",
+    "test": "node --test tests/examples.test.mjs tests/rules.test.mjs tests/report.test.mjs tests/lookup.test.mjs tests/photo.test.mjs tests/vehicle.test.mjs tests/scenarios.test.mjs",
     "relay:mock": "node tools/relay-dev.mjs --mock",
     "check:data": "node tools/checkData.mjs",
     "serve": "node tools/serve.mjs",

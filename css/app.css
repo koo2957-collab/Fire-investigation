@@ -209,6 +209,8 @@ a.btn { display: flex; align-items: center; justify-content: center; }
 .pcount { margin-left: 8px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .phead { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; }
 .phead small { color: var(--muted); white-space: nowrap; }
+.vbox, .vsheet { display: flex; flex-direction: column; gap: 8px; }
+.vbox { margin: 6px 0; }
 .photo-full { width: 100%; max-height: 60vh; object-fit: contain; background: #111; border-radius: 10px; }
 .hidden-file { position: fixed; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .psrc { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

@@ -6,6 +6,7 @@ import { table, loadCore, flattenFacility, norm } from "./data.js";
 import * as store from "./store.js";
 import { relay, relaySettings, saveRelaySettings } from "./api.js";
 import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan, kstStamp } from "./photo.js";
+import { VEHICLE_SOURCES, VEHICLE_LINKS, flattenVehicles, searchVehicles, standardPrice, yearOf, priceLooksOff } from "./vehicle.js";
 import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, titleSummary, periodLabel } from "./lookup.js";
 
 const $app = document.getElementById("app");
@@ -646,17 +647,80 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
         ? h("button", { type: "button", class: "btn small", onclick: () => compositeHelper(it, patch) }, "복합구조 잔가율") : null);
     return field(f.label, h("div", { class: "inrow" }, input, f.unit ? h("span", { class: "unit" }, f.unit) : null),
       [f.hint ? h("small", { class: "hint" }, f.hint) : null, it.source && f.picker && f.k === pickerMainKey(f.picker) ? h("small", { class: "src" }, `📖 ${it.source}`) : null, btns,
+        f.helper === "vehicle" ? vehicleBox(c, it, patch) : null,
         isPriceField(it, f) ? priceSourceBox(it, onChange, rerender) : null]);
   })];
 }
 // 재구입비 칸(근거 종류·조회일을 적는 칸)
-const isPriceField = (it, f) => /재구입/.test(f.label) && (f.k === "price" || (f.k === "replacementCost" && it.method === "repair"));
+const isPriceField = (it, f) => f.helper === "vehicle" || /재구입/.test(f.label) && (f.k === "price" || (f.k === "replacementCost" && it.method === "repair"));
 
-// 재구입비 근거 종류·조회일 — 조사서에 적힌다
+// 자동차 시세: 공식 조회 사이트로 가는 단추 + 연식별 참고 금액(시가표준액)
+function vehicleBox(c, it, patch) {
+  const v = it.vref;
+  return h("div", { class: "vbox" },
+    h("small", { class: "hint" }, "시세 확인하기 (새 창)"),
+    h("div", { class: "actions two" }, VEHICLE_LINKS.map((l) => h("a", { class: "btn", href: l.url, target: "_blank", rel: "noopener noreferrer" }, `${l.name} ↗`))),
+    h("button", { type: "button", class: "btn", onclick: () => vehicleSheet(c, it, patch) }, v ? "📖 참고 금액 다시 찾기" : "📖 차종·연식으로 참고 금액 보기"),
+    v ? h("div", { class: "card note" }, h("small", {}, "참고 금액 (시가표준액)"), h("strong", {}, `${fmt(v.amount)}천원`), h("small", {}, v.text),
+      h("small", { class: "hint" }, "세금용 가격이라 실제 시세와 다릅니다. 피해액에는 들어가지 않습니다.")) : null,
+    v && priceLooksOff(it.price, v.amount) ? h("p", { class: "warn" }, "⚠ 넣은 시세가 참고 금액과 크게 다릅니다. 천원 단위가 맞는지 확인하세요.") : null);
+}
+
+let vehicleList; // 10만 행이라 한 번만 편다
+async function vehicleSheet(c, it, patch) {
+  const box = h("div", { class: "vsheet" }, h("p", { class: "hint" }, "차량 자료를 여는 중…"));
+  const close = sheetWin("차량 참고 금액 (시가표준액)", box);
+  let d;
+  try { d = await table("vehiclePrice"); vehicleList ??= flattenVehicles(d); } catch (e) { box.replaceChildren(h("p", { class: "need" }, e.message)); return; }
+  const atYear = yearOf(c.fireDate) ?? yearOf(today());
+  let q = "", type = null;
+  const full = (x) => [x.maker, x.name, x.code ? `(형식 ${x.code})` : ""].filter(Boolean).join(" ");
+  const find = () => {
+    const out = h("div");
+    const draw = () => {
+      const hits = searchVehicles(vehicleList, q, type);
+      out.replaceChildren(
+        h("small", { class: "hint" }, q.trim().length < 2 ? "두 글자 이상 넣으세요." : `${fmt(hits.length)}건${hits.length > 50 ? " 중 50건 표시 — 연식·트림을 더 넣으세요" : ""}`),
+        h("ul", { class: "list pick" }, hits.slice(0, 50).map((x) => pickRow(x.name || x.code, `${x.type} · ${x.maker}${x.code && x.name ? ` · 형식 ${x.code}` : ""} · 새 차 기준 ${fmt(x.base)}천원`, () => detail(x)))));
+    };
+    const types = [null, "승용", "승합", "화물", "이륜"];
+    box.replaceChildren(
+      h("input", { type: "search", class: "search", value: q, placeholder: "예: 쏘나타 2020 · 벤츠 E220 · 형식 번호", "aria-label": "차량 찾기", oninput: (e) => { q = e.target.value; draw(); } }),
+      h("div", { class: "seg wrap" }, types.map((t) => h("button", { type: "button", class: type === t ? "on" : "", onclick: () => { type = t; find(); } }, t ?? "전체"))),
+      h("p", { class: "hint" }, "자동차등록증의 '형식'을 넣으면 가장 정확합니다."), out);
+    draw();
+  };
+  const detail = (x) => {
+    let year = yearOf(it.year) ?? yearOf(x.name), business = false;
+    const out = h("div");
+    const draw = () => {
+      const r = standardPrice(d, x, { year, atYear, business });
+      const text = r ? `${full(x)}, ${year}년식${business ? "(영업용)" : ""}: 기준가격 ${fmt(x.base)}천원 × 잔가율 ${fmt(Math.round(r.rate * 1000) / 10)}% (${r.age ? `${r.age}년 경과` : "1년 미만"}, ${d.year}년 표)` : "";
+      out.replaceChildren(...(r ? [
+        h("div", { class: "card note" }, h("small", {}, "참고 금액"), h("div", { class: "big-amt" }, fmt(r.amount), h("span", {}, "천원")), h("small", {}, text)),
+        h("p", { class: "hint" }, "세금을 매길 때 쓰는 가격이라 실제 중고차 시세와 다릅니다. 피해액에는 시세를 확인해 넣으세요."),
+        h("button", { type: "button", class: "btn primary big", onclick: () => {
+          patch({ vref: { amount: r.amount, text }, year: it.year || String(year), spec: it.spec || full(x), label: it.label || x.name || x.code });
+          close(); toast("참고 금액과 차종·연식을 넣었습니다");
+        } }, "참고로 넣기")]
+        : [h("p", { class: "hint" }, year > atYear ? "생산연도가 화재 연도보다 늦습니다." : "생산연도 네 자리를 넣으세요. 예: 2020")]));
+    };
+    const seg = h("div", { class: "seg" }, [[false, "자가용(비영업용)"], [true, "영업용"]].map(([v, t]) => h("button", { type: "button", class: business === v ? "on" : "", onclick: (e) => { business = v; seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.currentTarget)); draw(); } }, t)));
+    box.replaceChildren(
+      h("button", { type: "button", class: "btn small backcat", onclick: find }, "‹ 다시 찾기"),
+      h("strong", {}, full(x)),
+      field("생산연도", h("input", { type: "text", inputMode: "numeric", value: year ?? "", placeholder: "예: 2020", oninput: (e) => { year = yearOf(e.target.value); draw(); } })),
+      ...(x.type === "이륜" ? [] : [field("용도", seg)]), out);
+    draw();
+  };
+  find();
+}
+
+// 재구입비·시세 근거 종류·조회일 — 조사서에 적힌다
 function priceSourceBox(it, onChange, rerender) {
   return h("div", { class: "psrc" },
-    h("small", { class: "hint" }, "재구입비 근거"),
-    h("div", { class: "seg wrap" }, PRICE_SOURCES.map((t) => h("button", { type: "button", class: it.priceSourceType === t ? "on" : "",
+    h("small", { class: "hint" }, it.category === "vehicle" ? "어디서 확인한 시세인가요?" : "재구입비 근거"),
+    h("div", { class: "seg wrap" }, (it.category === "vehicle" ? VEHICLE_SOURCES : PRICE_SOURCES).map((t) => h("button", { type: "button", class: it.priceSourceType === t ? "on" : "",
       onclick: () => { it.priceSourceType = it.priceSourceType === t ? undefined : t; if (it.priceSourceType && !it.priceDate) it.priceDate = today(); onChange(); rerender(); } }, t))),
     it.priceSourceType ? h("label", { class: "inrow" }, h("small", { class: "hint" }, "조회일"),
       h("input", { type: "date", value: it.priceDate ?? "", onchange: (e) => { it.priceDate = e.target.value || undefined; onChange(); } })) : null);
@@ -715,6 +779,7 @@ function viewEntry(c) {
             line("산정방식", kind),
             methodOf(it).fields.map((f) => { const v = shownValue(it, f); return v == null ? null : line(f.label, v); }),
             it.source ? line("단가 근거", it.source) : null,
+            it.priceSourceType ? line(it.category === "vehicle" ? "시세 근거" : "재구입비 근거", [it.priceSourceType, it.priceDate].filter(Boolean).join(" · ")) : null,
             residual ? line("잔가율", `${residual}%`) : null,
             line("피해액", `${amount}천원`, "strong"))));
       }),

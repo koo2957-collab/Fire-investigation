@@ -47,6 +47,17 @@ for (const [k, t] of Object.entries(lr)) {
 }
 ok("손해율 범위");
 
+// 4-1) 차량 시가표준액: 행 수, 가격 양수, 잔가율은 0~1에서 줄어들기만 함
+const vp = load("vehiclePrice.json");
+let vn = 0;
+for (const [k, names] of Object.entries(vp.makers)) for (const [name, v] of Object.entries(names)) for (let i = 0; i < v.length; i += 2) { vn++; if (!(Number.isInteger(v[i + 1]) && v[i + 1] > 0)) fail(`차량 가격 이상 ${k} ${name} ${v[i]}`); }
+if (vn !== vp.count) fail(`차량 행 수 ${vn} ≠ ${vp.count}`);
+for (const k of ["승용", "승용외산", "승합", "화물", "영업승용", "영업승합", "영업화물", "이륜"]) {
+  const r = vp.rates[k];
+  if (!r || r[0] >= 1 || r.at(-1) <= 0 || r.some((x, i) => i && x > r[i - 1])) fail(`차량 잔가율 이상 ${k}`);
+}
+ok(`차량 시가표준액 ${vn}행·잔가율`);
+
 // 5) 단가표: id 중복 없음, 단가·내용연수 양수
 for (const f of ["buildingUnitCost.json", "priceMachinery.json", "priceTools.json", "priceGoods.json"]) {
   const rows = load(f).rows;

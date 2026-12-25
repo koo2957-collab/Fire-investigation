@@ -136,7 +136,7 @@ export const CATEGORIES = [
     id: "vehicle", name: "차량", group: "동산", icon: "🚗", def: "market",
     methods: [
       { id: "market", name: "시중매매가", desc: "'중' 가격(보험개발원 차량기준가액 등)", fields: [
-        { k: "price", label: "시중매매가", unit: "천원", type: "num" }, txt("spec", "형식", "차종·모델·연식·배기량·주행거리·제조사"), txt("year", "생산연도"), { ...qty, unit: "대" }, pctLoss(100, "엔진 등 주요부 기능 상실 시 100%")] },
+        { k: "price", label: "시중매매가", unit: "천원", type: "num", helper: "vehicle", hint: "천원 단위로 넣으세요. 예: 1,250만원 → 12500" }, txt("spec", "형식", "차종·모델·연식·배기량·주행거리·제조사"), txt("year", "생산연도"), { ...qty, unit: "대" }, pctLoss(100, "엔진 등 주요부 기능 상실 시 100%")] },
       { id: "repair", name: "수리비", desc: "부분 손해: 수리비(감가 없음)", fields: [
         { k: "quotes", label: "수리비 견적", unit: "천원", type: "quotes", hint: "2곳 이상 평균" }] },
     ],

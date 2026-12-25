@@ -20,6 +20,7 @@
     { "file": "priceMachinery.json", "source": "별표8", "rows": 2516, "complete": true, "verified": "layout 추출본과 단가·내용연수 대조(raw 쪽에만 있는 1행은 한 자리 단가로 정상)" },
     { "file": "priceTools.json", "source": "별표9", "rows": 84, "complete": true, "verified": "layout 대조(raw 쪽에만 있는 4행은 한 자리 단가로 정상)" },
     { "file": "priceGoods.json", "source": "별표10", "rows": 928, "complete": true, "verified": "layout 대조(raw 쪽에만 있는 2행은 한 자리 단가로 정상)" },
+    { "file": "vehiclePrice.json", "source": "서울특별시 열린데이터광장 시가표준액(차량) 2026년(행정안전부)", "complete": true, "verified": "원본 CSV와 행 수·가격 대조(checkData)", "caution": "매뉴얼 기준이 아닌 세금용 가격 — 화면 참고용, 피해액에 쓰지 않음. 특수차 제외. 해마다 갱신" },
     { "file": "inventoryTurnover.json", "source": "별표11", "rows": 67, "complete": false, "verified": "원문 행 수 일치", "caution": "2016년 자료, C24까지만 수록 — ECOS로 대체 예정" }
   ],
   "knownManualIssues": [
