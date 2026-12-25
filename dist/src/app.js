@@ -7,7 +7,7 @@ import * as store from "./store.js";
 import { relay, relaySettings, saveRelaySettings } from "./api.js";
 import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan, kstStamp } from "./photo.js";
 import { VEHICLE_SOURCES, VEHICLE_LINKS, flattenVehicles, searchVehicles, standardPrice, yearOf, priceLooksOff, isTaxPrice, TAX_NOTE } from "./vehicle.js";
-import { markDraft, dropBlank, known, needBackup } from "./flow.js";
+import { markDraft, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, normalRate, unknownYear, usedPrice, goodCondition, specialOrder } from "./flow.js";
 import { MODELS, MAKERS, yearsOf, modelsOf } from "./vehicleModels.js";
 import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, unitQueries, matchUnits, houseTypeOf, titleSummary, periodLabel, siteTitle, syncPrefill, isAuto } from "./lookup.js";
 
@@ -71,14 +71,17 @@ function tryCalc(raw) {
     if (!chk.ok) return { ok: false, error: chk.message };
     if (chk.adjusted && !item.lossReason?.trim()) extra.push("손해율을 조정했으면 사유를 적어 주세요");
   }
+  if (item.used && item.price !== item.used.price) return { ok: false, error: "중고 시세를 적용한 뒤 값이 바뀌었습니다. '경과연수' 화면에서 [해제]를 누르고 다시 정하세요" };
   try {
     const res = calcItem(item, ctx());
+    const idx = item.method === "originalCost" ? D.structure.priceIndex.byYears[Math.floor(item.elapsed)] : null;
+    if (item.method === "originalCost" && idx !== item.priceIndexPct) res.warnings.push(idx ? `경과연수 ${Math.floor(item.elapsed)}년의 물가상승률은 ${idx}%입니다(표3-4)` : "표3-4에는 1~30년만 있습니다. 물가상승률의 근거를 메모에 적으세요");
     if (item.elapsedNote) res.warnings.push(`경과연수: ${item.elapsedNote}`);
     if (item.category === "vehicle" && item.method === "market" && isTaxPrice(item)) res.warnings.push(TAX_NOTE);
     return { ok: true, res, warnings: [...extra, ...res.warnings], needsFix: extra.length > 0 };
   } catch (e) {
     const key = /'(\w+)'/.exec(e.message)?.[1];
-    return { ok: false, error: key ? `${fieldLabel(item, key)}을(를) 입력하세요` : e.message };
+    return { ok: false, error: !key ? e.message : /필요합니다/.test(e.message) ? `${fieldLabel(item, key)}을(를) 입력하세요` : e.message.replace(`'${key}'`, fieldLabel(item, key)) };
   }
 }
 
@@ -447,6 +450,10 @@ const progress = (n, total) => h("div", { class: "progress", role: "progressbar"
   h("i", { style: `width:${Math.round((n / total) * 100)}%` }));
 const markOn = (el) => el.parentElement.querySelectorAll(".opt").forEach((b) => b.classList.toggle("on", b === el));
 
+// 따로 묻지 않는 질문: 이미 아는 값, 드물게 쓰는 칸, 잔가율을 직접 정했을 때의 경과연수·내용연수
+const byRate = (it, k) => it.residualRateOverride != null && (k === "elapsed" || k === "life");
+const skipQ = (c, it, q) => known(c, it, q.key) || !!q.field?.opt || byRate(it, q.key);
+
 function viewItemStep(c, itemId, qKey) {
   const it = c.items.find((i) => i.id === itemId);
   if (!it) return location.replace(stepHash(c, "done"));
@@ -454,12 +461,12 @@ function viewItemStep(c, itemId, qKey) {
   const save = () => store.putCase(c);
   const cur = qKey ?? "what";
   const all = itemQuestions(it);
-  const qs = all.filter((q) => q.key === cur || !known(c, it, q.key));
+  const qs = all.filter((q) => q.key === cur || !skipQ(c, it, q));
   const i = Math.max(0, qs.findIndex((q) => q.key === cur));
   const q = qs[i];
   const back = stepHash(c, it.category);
   // 산정방식을 바꾸면 질문 목록이 달라지므로 넘어갈 때 다시 계산한다
-  const nextHash = () => { const now = itemQuestions(it); const k = now.findIndex((x) => x.key === q.key); const n = k < 0 ? null : now.slice(k + 1).find((x) => !known(c, it, x.key)); return n ? itemHash(c, it, n.key) : back; };
+  const nextHash = () => { const now = itemQuestions(it); const k = now.findIndex((x) => x.key === q.key); const n = k < 0 ? null : now.slice(k + 1).find((x) => !skipQ(c, it, x)); return n ? itemHash(c, it, n.key) : back; };
   const advance = () => setTimeout(() => go(nextHash()), 160);
 
   const info = h("div", { class: "navinfo" });
@@ -509,7 +516,7 @@ function whatQ(c, it, save) {
 function methodQ(c, it, save, advance) {
   const cat = CAT[it.category];
   return h("div", { class: "opts" }, cat.methods.map((m) => h("button", { type: "button", class: `opt${m.id === it.method ? " on" : ""}`, onclick: (e) => {
-    if (m.id !== it.method) { it.method = m.id; applyDefaults(it); syncSite(c, it); save(); }
+    if (m.id !== it.method) { changeMethod(it, m.id, cat.methods); applyDefaults(it); syncSite(c, it); save(); }
     markOn(e.currentTarget); advance();
   } }, h("strong", {}, m.name, m.id === cat.def ? h("span", { class: "rec" }, "추천") : null), h("small", {}, m.desc))));
 }
@@ -548,13 +555,13 @@ function pickerQ(c, it, f, onChange, again, advance) {
   const showChooser = () => { chooser.hidden = false; openPicker(f.picker, c, it, choose, { into: chooser }); };
   const picked = has ? h("section", { class: "card picked" },
     h("small", {}, "지금 값"), h("strong", {}, `${fmt(it[f.k])} ${f.unit ?? ""}`.trim()),
-    it.source ? h("small", { class: "src" }, `📖 ${it.source}`) : null,
+    it[sourceKey(f)] ? h("small", { class: "src" }, `📖 ${it[sourceKey(f)]}`) : null,
     h("button", { type: "button", class: "btn", onclick: (e) => { e.currentTarget.remove(); showChooser(); } }, "다시 고르기")) : null;
   if (has) chooser.hidden = true; else showChooser();
   return [
     picked, chooser,
     tb ? h("button", { type: "button", class: "btn", onclick: () => shopSheet(c, it, tb, (p) => { Object.assign(it, p); onChange(); again(); }) }, "🛒 표에 없어요 · 쇼핑 검색") : null,
-    h("details", { class: "manual", open: has && !it.source ? true : null }, h("summary", {}, "✏️ 직접 입력"), manual),
+    h("details", { class: "manual", open: has && !it[sourceKey(f)] ? true : null }, h("summary", {}, "✏️ 직접 입력"), manual),
   ];
 }
 
@@ -583,7 +590,7 @@ function checkPage(c, it, qs) {
   const errField = t.ok ? null : m.fields.find((f) => t.error.includes(f.label));
   const fixKey = t.ok ? null : /^손해율/.test(t.error) ? "lossRate"
     : errField ? (AUTO_TEXT.has(errField.k) ? m.fields.find((f) => f.picker)?.k : errField.k)
-    : qs.find((q) => q.field && q.field.type !== "text" && shownValue(it, q.field) == null)?.key;
+    : qs.find((q) => q.field && q.field.type !== "text" && !q.field.opt && shownValue(it, q.field) == null)?.key;
   const fix = fixKey ? qs.find((q) => q.key === fixKey) : null;
   const row = (key, label, value, miss) => h("li", {}, h("a", { class: "row sumrow", href: itemHash(c, it, key) },
     h("div", { class: "grow" }, h("small", {}, label), h("strong", { class: miss ? "miss" : null }, value)), h("span", { class: "edit" }, "수정")));
@@ -592,7 +599,9 @@ function checkPage(c, it, qs) {
     qs.some((q) => q.key === "method") ? row("method", "산정방식", m.name) : null,
     isCar(it) ? row("car", "차량·연식", carText(it) || "미입력", !carText(it)) : null,
     qs.filter((q) => q.field).map((q) => {
+      if (byRate(it, q.key)) return q.key === "elapsed" ? row("elapsed", "잔가율(직접 정함)", `${it.residualRateOverride}% — ${it.overrideReason ?? ""}`) : null;
       const v = shownValue(it, q.field);
+      if (q.field.opt) return row(q.key, q.field.label, v ?? "없음");
       const src = q.field.picker && pickerMainKey(q.field.picker) === q.field.k ? [it.use, it.struct, it.kind, it.industry].filter(Boolean).join(" · ") : "";
       return row(q.key, q.field.label + (isAuto(it, q.key) ? " · 🏢 주소 조회값" : known(c, it, q.key) ? it.category === "facility" && it.pickedLife ? " · 📖 단가와 함께 가져옴" : " · 📖 표에서 가져옴" : ""), v == null ? (q.field.type === "text" ? "(비움)" : "미입력") : src ? `${v} (${src})` : v, v == null && q.field.type !== "text");
     }));
@@ -645,7 +654,7 @@ function viewItemAll(c, itemId) {
 
   const methods = h("div", { class: "chips" }, cat.methods.map((m) =>
     h("button", { class: `chip ${m.id === it.method ? "on" : ""}`, onclick: () => {
-      it.method = m.id; applyDefaults(it); syncSite(c, it); save();
+      changeMethod(it, m.id, cat.methods); applyDefaults(it); syncSite(c, it); save();
       methods.querySelectorAll(".chip").forEach((b, i) => b.classList.toggle("on", cat.methods[i].id === m.id));
       desc.textContent = m.desc; rerender();
     } }, m.name)));
@@ -677,7 +686,7 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
   const override = it.residualRateOverride != null && (!only || only.has("elapsed")) ? h("div", { class: "card note" },
     h("strong", {}, `잔가율 ${it.residualRateOverride}% 직접 적용`), h("small", {}, it.overrideReason ?? ""),
     h("small", { class: "hint" }, "경과연수·내용연수 대신 이 잔가율로 계산합니다."),
-    h("button", { type: "button", class: "btn small", onclick: () => patch({ residualRateOverride: undefined, overrideReason: undefined, compositeParts: undefined }) }, "해제")) : null;
+    h("button", { type: "button", class: "btn small", onclick: () => patch(releaseRate(it)) }, "해제")) : null;
   return [override, ...m.fields.filter((f) => !only || only.has(f.k)).map((f) => {
     if (f.type === "loss") return lossField(it, f, onChange, rerender);
     if (f.type === "text")
@@ -698,16 +707,19 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
     // 숫자·문자 입력
     const isInt = f.type === "int";
     const hint = autoHint(it, f.k);
+    const sk = sourceKey(f), srcText = () => (it[sk] ? `📖 ${it[sk]}` : ""), srcEl = sk ? h("small", { class: "src", hidden: !it[sk] }, srcText()) : null;
     const input = h("input", {
       type: "text", inputMode: isInt ? "numeric" : "decimal", value: it[f.k] ?? "", placeholder: f.unit ?? "",
-      oninput: (e) => { it[f.k] = numOf(e.target.value, isInt); if (f.k === "elapsed") delete it.elapsedNote; if (hint) hint.hidden = !isAuto(it, f.k); onChange(); },
+      oninput: (e) => { const v = numOf(e.target.value, isInt); if (sk) { editValue(it, f.k, v); srcEl.replaceChildren(srcText()); srcEl.hidden = !it[sk]; } else it[f.k] = v; if (f.k === "elapsed") delete it.elapsedNote; if (hint) hint.hidden = !isAuto(it, f.k); onChange(); },
     });
     const btns = h("div", { class: "fbtns" },
-      f.picker && !noPicker ? h("button", { type: "button", class: "btn small", onclick: () => openPicker(f.picker, c, it, patch) }, "📖 표에서 고르기") : null,
-      tableOfPicker(f.picker) && !noPicker ? h("button", { type: "button", class: "btn small", onclick: () => shopSheet(c, it, tableOfPicker(f.picker), patch) }, "🛒 표에 없음·쇼핑 검색") : null,
+      f.picker && !noPicker ? h("button", { type: "button", class: "btn small", onclick: () => openPicker(f.picker, c, it, f.k === "life" && f.picker !== "businessLife" ? (p) => patch(lifeOnly(it, p, mainOf(m, f))) : patch) }, f.k === "life" ? "📖 표에서 내용연수 고르기" : "📖 표에서 고르기") : null,
+      f.k !== "life" && tableOfPicker(f.picker) && !noPicker ? h("button", { type: "button", class: "btn small", onclick: () => shopSheet(c, it, tableOfPicker(f.picker), patch) }, "🛒 표에 없음·쇼핑 검색") : null,
       f.helper === "elapsed" ? h("button", { type: "button", class: "btn small", onclick: () => elapsedHelper(c, it, patch) }, "날짜로 계산") : null,
       f.helper === "elapsed" && it.category === "building" && it.method === "standard"
         ? h("button", { type: "button", class: "btn small", onclick: () => compositeHelper(it, patch) }, "복합구조 잔가율") : null,
+      f.helper === "elapsed" && SPECIAL[it.category] && ["replacement", "individual"].includes(it.method)
+        ? h("button", { type: "button", class: "btn small", onclick: () => specialHelper(it, patch) }, SPECIAL[it.category]) : null,
       f.k === "areaM2" && c.site?.titles?.length ? h("button", { type: "button", class: "btn small", onclick: () => unitSheet(c, it) }, "🏢 동·호로 면적 찾기") : null,
       f.k === "priceManwon" && c.site && !c.site.price ? h("button", { type: "button", class: "btn small", onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true; b.textContent = "실거래가 조회 중…";
@@ -721,7 +733,7 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
       return field(f.label, h("div", { class: "inrow" }, input, h("span", { class: "unit" }, f.unit)), [f.hint ? h("small", { class: "hint" }, f.hint) : null, under]);
     }
     return field(f.label, h("div", { class: "inrow" }, input, f.unit ? h("span", { class: "unit" }, f.unit) : null),
-      [hint, f.hint ? h("small", { class: "hint" }, f.hint) : null, it.source && f.picker && f.k === pickerMainKey(f.picker) ? h("small", { class: "src" }, `📖 ${it.source}`) : null, btns,
+      [hint, f.hint ? h("small", { class: "hint" }, f.hint) : null, srcEl, btns,
         isPriceField(it, f) ? priceSourceBox(it, onChange, rerender) : null]);
   })];
 }
@@ -835,6 +847,9 @@ function priceSourceBox(it, onChange, rerender) {
     it.priceSourceType ? h("label", { class: "inrow" }, h("small", { class: "hint" }, "조회일"),
       h("input", { type: "date", value: it.priceDate ?? "", onchange: (e) => { it.priceDate = e.target.value || undefined; onChange(); } })) : null);
 }
+// 표에서 고르는 칸의 근거가 적히는 곳
+const sourceKey = (f) => (f.k === "life" ? "lifeSource" : f.picker && (f.k === pickerMainKey(f.picker) || f.k === "replacementCost") ? "source" : null);
+const mainOf = (m, f) => m.fields.find((x) => x.k !== "life" && x.picker === f.picker && x.k === pickerMainKey(f.picker))?.k;
 const pickerMainKey = (p) => (p.startsWith("price:") ? "price" : p === "businessLife" ? "life" : p === "turnover" ? "turnover" : p === "priceIndex" ? "priceIndexPct" : "unitPrice");
 
 function lossField(it, f, onChange, rerender) {
@@ -1079,6 +1094,35 @@ function compositeHelper(it, patch) {
   calc();
 }
 
+// 잔가율을 따로 정하는 특별한 경우 — 중고품, 관리가 좋거나 크게 고친 기계, 특주품
+const SPECIAL = { machinery: "🔁 중고·대수리 등 특별한 경우", furniture: "🔁 중고로 산 물건", tools: "🔁 금형 등 특주품" };
+function specialHelper(it, patch) {
+  let close;
+  const done = (p) => { close(); patch(p); };
+  const box = (title, hint, ...kids) => h("section", { class: "card" }, h("strong", {}, title), h("small", { class: "hint" }, hint), ...kids);
+  const msg = () => h("p", { class: "need", hidden: true });
+  const tell = (el, t) => { el.hidden = false; el.textContent = t; };
+  const num = (unit) => { const i = h("input", { type: "text", inputMode: "decimal", placeholder: unit }); return [i, h("div", { class: "inrow" }, i, h("span", { class: "unit" }, unit))]; };
+  if (it.category === "tools") {
+    close = sheet("특주품", box("주형·금형·지형·목형·필름", "주문 제작한 물건이라 산 때와 쓴 정도를 알기 어려워 잔가율을 10%로 봅니다(매뉴얼 제3장).",
+      h("button", { type: "button", class: "btn primary", onclick: () => done(specialOrder(it)) }, "잔가율 10%로 계산")));
+    return;
+  }
+  const [used, usedRow] = num("천원"), usedMsg = msg();
+  const parts = [
+    box("중고로 샀는데 만든 해를 몰라요", "상태를 보고 새것 값의 30~50%로 계산합니다.",
+      h("div", { class: "seg" }, [[30, "나쁨 30%"], [40, "보통 40%"], [50, "좋음 50%"]].map(([v, t]) => h("button", { type: "button", onclick: () => done(unknownYear(it, v)) }, t)))),
+    box("중고 시세를 알아요", "새것 값을 감가한 금액보다 중고 시세가 더 낮으면 중고 시세로 계산합니다.", usedRow, usedMsg,
+      h("button", { type: "button", class: "btn", onclick: () => { try { const r = usedPrice(it, numOf(used.value)); if (r.patch.residualRateOverride != null) done(r.patch); else { patch(r.patch); tell(usedMsg, r.text); } } catch (e) { tell(usedMsg, e.message); } } }, "비교해서 넣기")),
+  ];
+  if (it.category === "machinery") {
+    const [rate, rateRow] = num("%"), rateMsg = msg(), now = normalRate(it); rate.value = 40;
+    parts.push(box("관리가 좋거나 크게 고친 기계예요", `오래된 기계라도 잔가율을 30% 초과 50% 이하로 올려 잡을 수 있습니다.${now != null ? ` 지금 계산한 잔가율은 ${now}%입니다.` : ""}`, rateRow, rateMsg,
+      h("div", { class: "seg wrap" }, [["관리 양호", "운전·유지관리 상태가 좋은"], ["개조", "개조한"], ["대수리", "대수리한"]].map(([t, why]) => h("button", { type: "button", onclick: () => { try { done(goodCondition(it, numOf(rate.value), why)); } catch (e) { tell(rateMsg, e.message); } } }, t)))));
+  }
+  close = sheet("특별한 경우", ...parts);
+}
+
 // ── 시트(아래에서 올라오는 창) ─────────────────────────
 const sheet = (...a) => sheetWin(...a);
 // 큰 창(전체 화면)은 제목 대신 { title, full: true }
@@ -1135,7 +1179,7 @@ async function openPicker(id, c, it, patch, { query = "", into = null, all = fal
   if (id === "building") {
     const rows = (await table("buildingUnitCost")).rows;
     rows.forEach((r) => (r.__chip = r.cat));
-    const pick = (r) => done({ unitPrice: r.price, life: r.life, use: r.use, struct: r.struct, source: `별표4 ${r.use} ${r.struct} ${fmt(r.price)}천원/㎡, 내용연수 ${r.life}년` });
+    const pick = (r) => done({ unitPrice: r.price, life: r.life, lifeSource: undefined, use: r.use, struct: r.struct, source: `별표4 ${r.use} ${r.struct} ${fmt(r.price)}천원/㎡, 내용연수 ${r.life}년` });
     const t = all ? null : siteTitle(c.site);
     const cands = t ? buildingCandidates(rows, t, 12) : [];
     if (cands.length) {
@@ -1156,7 +1200,7 @@ async function openPicker(id, c, it, patch, { query = "", into = null, all = fal
     const bs = c.items.filter((i) => i.category === "building" && i.unitPrice != null);
     close = sheet("건물 단가 가져오기",
       bs.length ? h("ul", { class: "list pick" }, bs.map((b) => pickRow(b.label || "건물", `${fmt(b.unitPrice)}천원/㎡ · 내용연수 ${b.life ?? "-"}년`,
-        () => done({ unitPrice: b.unitPrice, life: b.life, source: b.source ?? "같은 사건의 건물 단가" })))) :
+        () => done({ unitPrice: b.unitPrice, life: b.life, lifeSource: undefined, source: b.source ?? "같은 사건의 건물 단가" })))) :
         h("p", { class: "empty" }, "이 사건에 건물 항목이 없습니다."),
       h("button", { class: "btn", onclick: () => { close(); openPicker("building", c, it, patch, { into }); } }, "별표4에서 직접 고르기"));
   } else if (id === "facilityUnit") {
@@ -1177,10 +1221,17 @@ async function openPicker(id, c, it, patch, { query = "", into = null, all = fal
         h("div", { class: "seg" }, ["상", "중", "하"].map((g) => h("button", { onclick: () => done({ unitPrice: x[g], industry: x.name, source: `표3-5 ${x.name} '${g}' ${fmt(x[g])}천원/㎡` }) }, `${g} ${fmt(x[g])}`)))))),
       h("p", { class: "hint" }, "표에 없는 업종은 유사 업종 적용 (PC방·오락실 → 비디오방, 패스트푸드 → 레스토랑)"));
   } else if (id === "businessLife") {
-    const t = D.usefulLifeBusiness;
+    const t = D.usefulLifeBusiness, shop = it.category === "businessFacility";
+    const mine = shop ? t.byIndustry[D.businessFacility.industries.find((x) => x.name === it.industry)?.id] : null;
+    // 영업시설이면 가게 업종(음식·숙박, 도소매)을 먼저 보여 준다
+    const front = (x) => (/^(숙박|도소매)/.test(x.group) ? 0 : 1);
+    const list = shop ? [...t.industries].sort((a, b) => front(a) - front(b) || (front(a) ? 0 : b.code - a.code)) : t.industries;
     close = sheet("업종별 내용연수 (별표6·7)",
-      h("button", { class: "btn primary", onclick: () => done({ life: t.table7.life, lifeSource: "별표7 업소 일괄 6년" }) }, `별표7 업소(룸살롱·나이트클럽·단란주점 등) → ${t.table7.life}년`),
-      searchList({ placeholder: "업종 검색", items: t.industries, text: (x) => `${x.group} ${x.name} ${x.detail}`,
+      mine?.picks.length ? [h("small", { class: "hint" }, "고른 업종에 맞는 내용연수"), h("ul", { class: "list pick mine" }, mine.picks.map((p) =>
+        pickRow(`${p.name} — ${p.life}년`, p.src, () => done({ life: p.life, lifeSource: `${p.src} ${p.name}` }))))] : null,
+      mine?.none ? h("p", { class: "warn" }, `${mine.none}: 매뉴얼 내용연수표에 없는 업종입니다. 아래에서 가장 비슷한 업종을 고르거나 직접 넣고, 메모에 까닭을 적으세요.`) : null,
+      shop && !mine ? h("button", { class: "btn primary", onclick: () => done({ life: t.table7.life, lifeSource: "별표7 업소 일괄 6년" }) }, `별표7 업소(룸살롱·나이트클럽·단란주점 등) → ${t.table7.life}년`) : null,
+      searchList({ placeholder: "업종 검색", items: list, text: (x) => `${x.group} ${x.name} ${x.detail}`,
         render: (x) => pickRow(`${x.name} — ${x.life}년`, x.detail || x.group, () => done({ life: x.life, lifeSource: `별표6 ${x.name}` })) }),
       h("p", { class: "warn" }, "별표6은 숙박·음식점업까지만 실려 있습니다. 없는 업종은 유사 업종을 고르고 설명에 적어 두세요."));
   } else if (id === "furnitureUnit") {
@@ -1227,9 +1278,9 @@ function elapsedHelper(c, it, patch) {
         const r = renovationElapsed(e, elapsedYears(st.renoDate, st.to, { months: st.months }), st.ratio);
         e = r.elapsed; note += `, ${r.rule}`;
       }
-      const shown = Number.isInteger(e) ? e : Math.round(e * 100) / 100;
-      out.textContent = `${shown}년`;
-      return { elapsed: shown, note };
+      e = Math.round(e * 1e6) / 1e6; // 월 단위: 잔가율이 달라지지 않게 자르지 않는다
+      out.textContent = `${Math.round(e * 100) / 100}년`;
+      return { elapsed: e, note };
     } catch (err) { out.textContent = err.message; return null; }
   };
   const upd = (k) => (e) => { st[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; if (k === "ratio") st.ratio = Number(e.target.value); renoBox.hidden = !st.reno; calc(); };

@@ -317,6 +317,7 @@ label.check input { width: 22px; height: 22px; }
 .inpick { display: flex; flex-direction: column; gap: 10px; }
 .inpick > .lbl { margin: 0; }
 .inpick .list.pick .row { border-radius: var(--radius); }
+.list.pick.mine .row { border: 1.5px solid var(--accent); background: var(--accent-soft); }
 .backcat { align-self: flex-start; }
 .card.picked { gap: 4px; border: 1.5px solid var(--accent); background: var(--accent-soft); }
 .card.picked strong { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }

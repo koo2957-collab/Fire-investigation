@@ -507,6 +507,46 @@ try {
   const later = await ev(`await T.click("나중에"); const now = !!document.querySelector(".remind"); location.hash = "#/settings"; await T.sleep(400); location.hash = "#/"; await T.sleep(500); return [now, !!document.querySelector(".remind")].join();`);
   expect("백업 알림: 오래되면 첫 화면에 나오고 '나중에'로 쉼, 설정에 보관 상태", r.on && r.text.includes("2026-01-02") && r.keep.length > 10 && later === "false,false", JSON.stringify({ ...r, later }));
 
+  // 매뉴얼 전수 대조(v0.12.0)에서 고친 것 — 금액이 엉뚱하게 바뀌지 않는지
+  await ev(`const st = await import("/src/store.js"); window.AU = { id: "audit1", name: "대조 점검", fireDate: "2026-12-01", address: "", memo: "", cats: [], createdAt: new Date().toISOString(), items: [
+    { id: "b1", category: "building", method: "standard", label: "주택", unitPrice: 1520, area: 100, elapsed: 10, life: 50, lossTable: "building", lossOption: "B8", lossRate: 20 },
+    { id: "f1", category: "facility", method: "actual", label: "화재탐지", unitPrice: 9.5, units: 100, source: "별표5 P형", elapsed: 10, lossTable: "facility", lossOption: "F0", lossRate: 100 },
+    { id: "m1", category: "machinery", method: "replacement", label: "프레스", price: 9000, qty: 1, elapsed: 3, source: "조사자 확인가", lossTable: "machinery", lossOption: "M1", lossRate: 100 },
+    { id: "v1", category: "inventory", method: "book", label: "의류", value: 1000, lossRate: 100 },
+    { id: "o1", category: "other", method: "replacement", label: "간판", price: 1000, qty: 1, elapsed: 5, life: 10, lossRate: 100 },
+    { id: "s1", category: "structure", method: "originalCost", label: "담장", originalCost: 10000, elapsed: 20, priceIndexPct: 143, damagedUnits: 1, totalUnits: 0, life: 50, lossTable: "building", lossOption: "B8", lossRate: 20 },
+    { id: "z1", category: "businessFacility", method: "simple", label: "식당", unitPrice: 300, industry: "일반음식점, 다과점", source: "표3-5 일반음식점, 다과점 '중' 300천원/㎡", area: 50, elapsed: 3, lossTable: "businessFacility", lossOption: "S1", lossRate: 100 },
+    { id: "z2", category: "businessFacility", method: "repair", label: "주점", quotes: [1000, 1200], replacementCost: 3000, elapsed: 3 } ] };
+    await st.putCase(AU); window.AG = async (i) => (await st.getCase("audit1")).items.find((x) => x.id === i); window.AP = async (i, k) => { location.hash = "#/case/audit1/item/" + i + "/" + k; await T.sleep(500); };`);
+  r = await ev(`await AP("f1", "life"); await T.click("표에서 내용연수 고르기"); await T.sleep(400); document.querySelector(".sheet ul.pick button").click(); await T.sleep(400); const f = await AG("f1");
+    await AP("m1", "life"); const noShop = !T.btn("쇼핑 검색"); await T.click("표에서 내용연수 고르기"); await T.sleep(700); document.querySelector(".sheet ul.pick button").click(); await T.sleep(400); const m = await AG("m1");
+    return { f: [f.unitPrice, f.life, f.source], m: [m.price, m.life > 0, m.source, /천원/.test(m.lifeSource)], noShop };`);
+  expect("내용연수만 표에서 골라도 단가·가격은 그대로", JSON.stringify(r) === JSON.stringify({ f: [9.5, 50, "별표5 P형"], m: [9000, true, "조사자 확인가", false], noShop: true }), JSON.stringify(r));
+  r = await ev(`await AP("f1", "method"); await T.opt("간이"); const a = (await AG("f1")).unitPrice ?? null, h1 = location.hash.split("/").pop(); await AP("f1", "method"); await T.opt("실질"); return [h1, a, (await AG("f1")).unitPrice].join();`);
+  expect("산정방식을 바꾸면 단가 칸이 비고, 되돌리면 살아남", r === "unitPrice,,9.5", r);
+  r = await ev(`await AP("m1", "elapsed"); await T.click("특별한 경우"); await T.sleep(300); const s = document.querySelector(".sheet").innerText; window.S1 = s; return s;`);
+  await shot("31-special");
+  const sp = await ev(`const sheet = document.querySelector(".sheet"); const ins = sheet.querySelectorAll("input"); const type = (i, v) => { i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); };
+    type(ins[1], "60"); await T.click("대수리", sheet); const bad = sheet.innerText.includes("30% 초과 50% 이하로"); type(ins[0], "2000"); await T.click("비교해서 넣기", sheet); await T.sleep(400); const m = await AG("m1"); await T.next(); const h1 = location.hash.split("/").pop();
+    await AP("m1", "check"); const text = document.querySelector("main").innerText, amt = document.querySelector(".rescard .big-amt").innerText; return { bad, price: m.price, rate: m.residualRateOverride, h1, amt, row: text.includes("잔가율(직접 정함)") && !/내용연수\\n/.test(text) };`);
+  await shot("32-special-check");
+  expect("기계 특별한 경우: 범위 밖 거절, 중고 시세 2,000 적용 → 내용연수 질문 건너뜀", r.includes("중고로 샀는데") && sp.bad && sp.price === 2000 && sp.rate === 100 && sp.h1 === "lossRate" && sp.amt.startsWith("2,000") && sp.row, JSON.stringify(sp));
+  r = await ev(`await AP("m1", "elapsed"); await T.click("해제"); const m = await AG("m1"); return [m.price, m.residualRateOverride ?? null].join();`);
+  expect("[해제]하면 원래 재구입비로", r === "9000,", r);
+  r = await ev(`await AP("v1", "check"); const row = [...document.querySelectorAll(".sumrow")].find((x) => x.innerText.includes("환입금액")).innerText.replace(/\\s+/g, " "); await AP("v1", "lossRate"); await T.next(); const h1 = location.hash.split("/").pop(); await AP("v1", "salvage"); await T.type("환입금액", "300"); await T.next(); return [row, h1, document.querySelector(".rescard .big-amt").innerText].join(" | ");`);
+  expect("재고 환입금액: 따로 묻지 않고 확인 화면에 '없음', 넣으면 공제", r.startsWith("환입금액 없음") && r.includes("| check |") && r.includes("700"), r);
+  r = await ev(`await AP("o1", "check"); const o = document.querySelector(".rescard .big-amt").innerText; await AP("s1", "check"); const e = document.querySelector(".rescard").innerText; await AP("s1", "totalUnits"); await T.type("전체단위", "1"); await AP("s1", "check"); return [o, e, document.querySelector(".rescard").innerText].join(" | ").replace(/\\s+/g, " ");`);
+  expect("기타 재구입비 감가(10년 중 5년 → 55%), 0으로 나누기 막음, 물가상승률 불일치 알림", r.startsWith("550") && r.includes("전체단위 값은 0보다 커야") && r.includes("20년의 물가상승률은 252%"), r);
+  r = await ev(`await AP("z1", "life"); const first = document.querySelector(".inpick .mine button").innerText.replace(/\\s+/g, " "); document.querySelector(".inpick .mine button").click(); await T.sleep(500); const a = (await AG("z1")).life;
+    await AP("z2", "life"); document.querySelector(".inpick .btn.primary").click(); await T.sleep(500); const z2 = await AG("z2"); await AP("z2", "check"); const amt = document.querySelector(".rescard .big-amt").innerText;
+    await AP("z1", "life"); const src = document.querySelector(".picked").innerText.includes("별표6 숙박"); document.querySelector("details.manual").open = true; await T.type("내용연수", "7"); await T.sleep(300); const z = await AG("z1");
+    return [first, a, z2.life, z2.lifeSource, amt, src, z.life, z.lifeSource].join(" | ");`);
+  await shot("33-business-life");
+  expect("영업시설 내용연수: 고른 업종 제안(9년), 수리비 방식도 표에서(6년), 손으로 고치면 근거에 표시", r.startsWith("일반음식점·다과점 — 9년") && r.includes("| 9 | 6 | 별표7 업소 일괄 6년 | 605") && r.endsWith("true | 7 | 별표6 숙박 및 음식점업 일반음식점·다과점 → 조사자가 고친 값(표 값 9)"), r);
+  r = await ev(`location.hash = "#/case/audit1/report"; await T.sleep(700); return document.querySelector(".paper").innerText;`);
+  expect("조사서: 환입금액 공제·기타 재구입비 행", r.includes("환입금액 300천원을 피해액에서 공제") && /간판[\s\S]*1,000[\s\S]*55/.test(r), r.slice(0, 200));
+  await ev(`const st = await import("/src/store.js"); await st.deleteCase("audit1"); location.hash = "#/"; await T.sleep(300);`);
+
   // 서비스워커
   const sw = await ev(`await T.sleep(500); return !!(navigator.serviceWorker && navigator.serviceWorker.controller || (await navigator.serviceWorker.getRegistration()));`);
   expect("서비스워커 등록", sw, String(sw));

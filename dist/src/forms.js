@@ -1,5 +1,6 @@
 // 산정대상별 입력 화면 정의 — 매뉴얼의 산정방식 순서(장부·감정 → 재구입비 → 수리비)를 따른다.
-// field: { k, label, unit, type: num|int|text|select|seg|loss|pct|quotes, picker, helper, options, def, hint }
+// field: { k, label, unit, type: num|int|text|select|seg|loss|pct|quotes, picker, helper, options, def, hint, opt }
+// opt: 드물게 쓰는 칸 — 따로 묻지 않고 확인 화면에 '없음'으로 보인다
 
 const elapsed = { k: "elapsed", label: "경과연수", unit: "년", type: "num", helper: "elapsed", hint: "1년 미만은 버림" };
 const life = (picker) => ({ k: "life", label: "내용연수", unit: "년", type: "int", picker });
@@ -8,12 +9,15 @@ const pctLoss = (def = 100, hint) => ({ k: "lossRate", label: "손해율", unit:
 const txt = (k, label, hint) => ({ k, label, type: "text", hint });
 const spec = txt("spec", "규격·형식", "모델명·제조사·용량 등 (조사서용, 표에서 고르면 자동 입력)");
 const qty = { k: "qty", label: "수량", unit: "개", type: "num", def: 1 };
-const repairFields = (cat) => [
+const salvage = { k: "salvage", label: "환입금액", unit: "천원", type: "num", opt: true, hint: "남은 물건을 팔거나 돌려받은 돈이 있으면 피해액에서 뺍니다" };
+const repairFields = (cat, extra = [], lifeField = life(cat)) => [
   { k: "quotes", label: "수리비 견적", unit: "천원", type: "quotes", hint: "2곳 이상 견적을 평균합니다" },
   { k: "replacementCost", label: "재구입(재설치)비", unit: "천원", type: "num", hint: "수리비가 이 금액의 20% 미만이면 감가하지 않음", picker: cat },
-  elapsed, life(),
+  ...extra, elapsed, lifeField,
 ];
-const repair = (cat) => ({ id: "repair", name: "수리비", desc: "수리 가능하고 견적이 있을 때", fields: repairFields(cat) });
+const repair = (cat, extra, lifeField) => ({ id: "repair", name: "수리비", desc: "수리 가능하고 견적이 있을 때", fields: repairFields(cat, extra, lifeField) });
+
+const STOCK_HINT = "조금 그을려도 팔 수 없으면 100%, 견본·전시·진열품은 50~80%. 남은 물건을 팔아 받은 돈은 확인 화면의 '환입금액'에 넣으세요";
 
 export const CATEGORIES = [
   {
@@ -23,7 +27,7 @@ export const CATEGORIES = [
         { k: "unitPrice", label: "신축단가", unit: "천원/㎡", type: "num", picker: "building" },
         txt("use", "용도", "별표4에서 고르면 자동 입력"), txt("struct", "구조(급수)"),
         { k: "area", label: "소실면적", unit: "㎡", type: "num", hint: "바닥면적 기준" },
-        elapsed, life("building"), loss("building")] },
+        elapsed, { ...life("building"), hint: "모델하우스·가설건물은 세워 두기로 한 기간을 넣으세요" }, loss("building")] },
       { id: "demolition", name: "철거예정", desc: "잔가율 = 0.2 + 0.8 × 잔여내용연수/내용연수", fields: [
         { k: "unitPrice", label: "신축단가", unit: "천원/㎡", type: "num", picker: "building" },
         txt("use", "용도", "별표4에서 고르면 자동 입력"), txt("struct", "구조(급수)"),
@@ -32,7 +36,7 @@ export const CATEGORIES = [
         life("building"), loss("building")] },
       { id: "cultural", name: "문화재", desc: "전문가 감정가, 감가 없음", fields: [
         { k: "appraisal", label: "감정가", unit: "천원", type: "num" }] },
-      repair(),
+      repair(undefined, undefined, life("building")),
     ],
   },
   {
@@ -48,7 +52,7 @@ export const CATEGORIES = [
         txt("kind", "설비종류", "별표5에서 고르면 자동 입력"),
         { k: "units", label: "피해단위(면적·개소 등)", type: "num" },
         elapsed, life("caseBuilding"), loss("facility")] },
-      repair(),
+      repair(undefined, undefined, life("caseBuilding")),
     ],
   },
   {
@@ -68,7 +72,7 @@ export const CATEGORIES = [
         { k: "unitPrice", label: "단위당 단가", unit: "천원", type: "num", picker: "structureUnit" },
         { k: "units", label: "소실단위(m·㎡·㎥)", type: "num" },
         elapsed, { ...life(), def: 50 }, loss("building")] },
-      repair(),
+      repair(undefined, undefined, { ...life(), def: 50 }),
     ],
   },
   {
@@ -79,7 +83,7 @@ export const CATEGORIES = [
         txt("industry", "업종", "표3-5에서 고르면 자동 입력"),
         { k: "area", label: "소실면적", unit: "㎡", type: "num" },
         elapsed, life("businessLife"), loss("businessFacility")] },
-      repair(),
+      repair(undefined, undefined, life("businessLife")),
     ],
   },
   {
@@ -89,7 +93,7 @@ export const CATEGORIES = [
       { id: "book", name: "회계장부", desc: "장부 현재가액 × 손해율", fields: [{ k: "value", label: "장부 현재가액", unit: "천원", type: "num" }, loss("machinery")] },
       { id: "replacement", name: "재구입비", desc: "재구입비 × 잔가율 × 손해율 (가동 중이면 잔가율 최소 10%)", fields: [
         { k: "price", label: "재구입비(1대)", unit: "천원", type: "num", picker: "price:machinery" }, spec, qty, elapsed, life("price:machinery"), loss("machinery")] },
-      repair("price:machinery"),
+      repair("price:machinery", [{ k: "sideCost", label: "견적에 든 해체·재조립·검사·운반비", unit: "천원", type: "num", opt: true, hint: "'재구입비의 20% 미만인지' 따질 때만 빼고 봅니다" }]),
     ],
   },
   {
@@ -148,17 +152,17 @@ export const CATEGORIES = [
       { id: "book", name: "회계장부", desc: "장부가 × 손해율", fields: [{ k: "value", label: "장부 현재가액", unit: "천원", type: "num" }, loss("machinery")] },
       { id: "replacement", name: "재구입비", desc: "기계장치 기준, 내용연수는 별표6", fields: [
         { k: "price", label: "재구입비", unit: "천원", type: "num" }, txt("spec", "형식", "종류·모델·톤수·제조사 등. 예: 어선 2.5톤, 지게차 3톤"), txt("year", "생산연도", "예: 2018"), qty, elapsed, life("businessLife"), loss("machinery")] },
-      repair(),
+      repair(undefined, undefined, life("businessLife")),
     ],
   },
   {
     id: "inventory", name: "재고자산", group: "동산", icon: "📦", def: "book",
     methods: [
       { id: "book", name: "회계장부", desc: "구입가액 × 손해율 (견본·전시품은 구입가의 50~80%)", fields: [
-        { k: "value", label: "장부상 구입가액", unit: "천원", type: "num" }, pctLoss(100)] },
+        { k: "value", label: "장부상 구입가액", unit: "천원", type: "num" }, pctLoss(100, STOCK_HINT), salvage] },
       { id: "estimate", name: "추정(매출액)", desc: "연간매출액 ÷ 재고자산회전율 × 손해율", fields: [
         { k: "annualSales", label: "연간매출액", unit: "천원", type: "num" },
-        { k: "turnover", label: "재고자산회전율", unit: "회", type: "num", picker: "turnover" }, pctLoss(100)] },
+        { k: "turnover", label: "재고자산회전율", unit: "회", type: "num", picker: "turnover" }, pctLoss(100, STOCK_HINT), salvage] },
     ],
   },
   {
@@ -193,9 +197,12 @@ export const CATEGORIES = [
     ],
   },
   {
-    id: "other", name: "기타", group: "동산", icon: "📋", def: "current",
+    id: "other", name: "기타", group: "동산", icon: "📋", def: "replacement",
     methods: [
-      { id: "current", name: "현재가", desc: "피해 당시 현재가를 재구입비로", fields: [
+      { id: "replacement", name: "재구입비", desc: "재구입비 × 잔가율 × 손해율 (매뉴얼 제4장 서식 [8])", fields: [
+        { k: "price", label: "재구입비(1개)", unit: "천원", type: "num" }, spec, qty, elapsed,
+        { ...life("price:goods"), hint: "비슷한 물건의 내용연수를 표에서 고르세요" }, pctLoss(100)] },
+      { id: "current", name: "현재가", desc: "피해 당시 현재가를 알 때 (감가 없음)", fields: [
         { k: "value", label: "현재가", unit: "천원", type: "num" }, spec, qty, pctLoss(100)] },
     ],
   },

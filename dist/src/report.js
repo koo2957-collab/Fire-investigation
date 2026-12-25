@@ -13,6 +13,7 @@ export const n = (v, digits) => {
   const x = digits != null ? roundHalfUp(Number(v), digits) : Number(v);
   return x.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 };
+const yr = (v) => Number(v).toLocaleString("ko-KR", { maximumFractionDigits: 4 }); // 월 단위 경과연수(예: 10.4167)
 const nr = (v) => (v == null || Number.isNaN(v) ? "" : n(roundHalfUp(v))); // 정수로 반올림해 표기
 
 // 서식의 '구분' — 주요 산정방식 이름(제4장 제4절 2. 작성)
@@ -31,7 +32,7 @@ const KIND = {
   "artwork:appraisal": "감정가", "artwork:restoration": "원상복구비",
   "valuables:appraisal": "감정가", "valuables:restoration": "원상복구비",
   "animalPlant:market": "시중매매가", "animalPlant:treatment": "치료비",
-  "other:current": "구체적", "forest:difference": "기타(입목가 차액)",
+  "other:replacement": "구체적", "other:current": "기타(현재가)", "forest:difference": "기타(입목가 차액)",
 };
 export const kindOf = (it) => KIND[`${it.category}:${it.method}`] ?? (it.method === "repair" ? "수리비" : methodOf(it)?.name ?? it.method);
 
@@ -148,7 +149,7 @@ export const SECTIONS = [
     tables: [{
       head: [["구분", "품명", "규격·형식", "단가(단위당 천원)", "재구입비(천원)", "수량", "경과연수", "내용연수", "잔가율(%)", "손해율(%)", "피해액(천원)"]],
       row: (it, r, mixed) => {
-        const unit = it.value ?? it.before;
+        const unit = it.method === "replacement" ? it.price : it.category === "forest" ? it.before : it.value;
         const total = unit != null ? unit * (qtyOf(it) ?? 1) : null;
         return [kindCell(it, mixed), nameOf(it), it.spec ?? "", n(unit), n(total), n(qtyOf(it)), n(it.elapsed), n(it.life), n(r.residualRate), n(lossShown(it, r)), n(r.amount)];
       },
@@ -176,7 +177,9 @@ export function explain(it, r, D) {
     lines.push(`재고자산 추정액 = 연간매출액 ${n(it.annualSales)}천원 ÷ 재고자산회전율 ${n(it.turnover)}회 = ${n(baseOf(it), 2)}천원`);
   const q = Array.isArray(it.quotes) ? it.quotes.filter((x) => x != null) : [];
   if (q.length) lines.push(`수리비 견적 ${q.length}건(${q.map((x) => n(x)).join(", ")}천원) 평균 ${n(repairBase(it), 2)}천원`);
-  if (it.elapsedNote) lines.push(`경과연수 ${n(it.elapsed)}년: ${it.elapsedNote}`);
+  if (it.method === "repair" && it.sideCost) lines.push(`견적 중 해체·재조립·검사·운반비 ${n(it.sideCost)}천원은 감가 여부(재구입비의 20%)를 따질 때 제외`);
+  if (it.salvage && it.category === "inventory") lines.push(`남은 물건의 환입금액 ${n(it.salvage)}천원을 피해액에서 공제`);
+  if (it.elapsedNote && it.elapsed != null) lines.push(`경과연수 ${yr(it.elapsed)}년: ${it.elapsedNote}`);
   for (const x of [...(it.refNotes ?? []), ...autoNotes(it)]) lines.push(`근거: ${x}`);
 
   // 잔가율
@@ -192,8 +195,8 @@ export function explain(it, r, D) {
     const k = roundHalfUp(1 - fr, 1);
     const raw = 1 - (1 - fr) * (it.elapsed / it.life);
     lines.push(raw < fr
-      ? `잔가율: 1-(${k}×${n(it.elapsed)}/${n(it.life)}) = ${n(raw * 100, 2)}%가 최종잔가율 ${n(fr * 100)}%보다 낮아 ${n(fr * 100)}% 적용`
-      : `잔가율 = 1-(${k}×${n(it.elapsed)}/${n(it.life)}) = ${n(r.residualRate)}% (소수점 셋째 자리에서 반올림)`);
+      ? `잔가율: 1-(${k}×${yr(it.elapsed)}/${n(it.life)}) = ${n(raw * 100, 2)}%가 최종잔가율 ${n(fr * 100)}%보다 낮아 ${n(fr * 100)}% 적용`
+      : `잔가율 = 1-(${k}×${yr(it.elapsed)}/${n(it.life)}) = ${n(r.residualRate)}% (소수점 셋째 자리에서 반올림)`);
   } else if (r.residualRate == null && /수리비/.test(r.formula) && /감가 없음/.test(r.formula)) {
     // 엔진 산식에 이미 '감가 없음' 사유가 들어 있음
   }

@@ -13,7 +13,7 @@ export function roundHalfUp(x, digits = 0) {
 // ── 최종잔가율 ─────────────────────────────────────────
 export const FINAL_RESIDUAL = {
   building: 0.2, facility: 0.2, structure: 0.2, householdGoods: 0.2,
-  businessFacility: 0.1, machinery: 0.1, tools: 0.1, furniture: 0.1, otherTransport: 0.1,
+  businessFacility: 0.1, machinery: 0.1, tools: 0.1, furniture: 0.1, otherTransport: 0.1, other: 0.1,
 };
 
 // 잔가율(%) = max(최종잔가율, 1-(1-최종잔가율)×경과/내용) → % 소수 둘째 자리까지 반올림(예: 91.47)
@@ -95,8 +95,21 @@ export function checkLossRate(lossTables, table, optionId, value) {
 const pct = (v) => v / 100;
 const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString("ko-KR") : String(n));
 
+// 빠진 값, 음수, 0으로 나누기, 100%를 넘는 손해율을 막는다
 function need(item, ...keys) {
-  for (const k of keys) if (item[k] == null || Number.isNaN(item[k])) throw new Error(`${item.category}/${item.method}: '${k}' 값이 필요합니다`);
+  for (const k of keys) {
+    const v = item[k];
+    if (v == null || Number.isNaN(v)) throw new Error(`${item.category}/${item.method}: '${k}' 값이 필요합니다`);
+    if (v < 0) throw new Error(`'${k}' 값은 0보다 작을 수 없습니다`);
+    if (k === "lossRate" && v > 100) throw new Error(`'${k}' 값은 100%를 넘을 수 없습니다`);
+    if ((k === "totalUnits" || k === "turnover") && !(v > 0)) throw new Error(`'${k}' 값은 0보다 커야 합니다`);
+  }
+}
+// 피해비율 = 피해단위 ÷ 전체단위
+function share(item) {
+  need(item, "damagedUnits", "totalUnits");
+  if (item.damagedUnits > item.totalUnits) throw new Error("'damagedUnits' 값이 전체단위보다 큽니다");
+  return item.damagedUnits / item.totalUnits;
 }
 
 function resid(item, cat) {
@@ -118,11 +131,21 @@ function repair(item, cat, rules, depreciate = true) {
   if (cost == null) throw new Error("수리비(repairCost 또는 quotes)가 필요합니다");
   if (!depreciate) return { raw: cost, formula: `수리비 ${fmt(cost)} (감가 없음)`, warnings };
   const limit = rules?.repairCost?.noDepreciationBelowRatio ?? 0.2;
-  if (item.replacementCost != null && cost < item.replacementCost * limit)
-    return { raw: cost, formula: `수리비 ${fmt(cost)} (재구입비의 20% 미만 → 감가 없음)`, warnings };
+  if (!(cost >= 0)) throw new Error("수리비 견적은 0보다 작을 수 없습니다");
+  // 20% 판단에서는 해체·재조립·검사·운반비를 뺀다(제3장 기계장치 수리비)
+  if (item.replacementCost != null && cost - (item.sideCost ?? 0) < item.replacementCost * limit)
+    return { raw: cost, formula: `수리비 ${fmt(cost)} (${item.sideCost ? `해체·운반비 등 ${fmt(item.sideCost)} 제외 시 ` : ""}재구입비의 20% 미만 → 감가 없음)`, warnings };
   if (item.replacementCost == null) warnings.push("재구입비를 넣으면 '수리비 20% 미만 감가 없음'을 판단합니다");
   const r = resid(item, cat);
   return { raw: cost * pct(r.rate), residualRate: r.rate, formula: `수리비 ${fmt(cost)} × 잔가율 ${r.rate}%`, warnings };
+}
+
+function salvage(item, out) {
+  if (!item.salvage) return out;
+  need(item, "salvage");
+  const over = item.salvage > out.raw;
+  return { ...out, raw: over ? 0 : out.raw - item.salvage, formula: `${out.formula} − 환입금액 ${fmt(item.salvage)}`,
+    warnings: over ? [...out.warnings, "환입금액이 피해액보다 커서 0으로 계산했습니다. 금액을 확인하세요"] : out.warnings };
 }
 
 // 항목 하나를 계산한다. 반환: { amount(천원, 반올림), raw, residualRate, formula, warnings }
@@ -131,6 +154,8 @@ export function calcItem(item, ctx = {}) {
   const cat = item.category, m = item.method;
   const loss = item.lossRate;
   const qty = item.qty ?? 1;
+  if (item.qty != null) need(item, "qty");
+  if (loss != null) need(item, "lossRate");
   let out;
 
   const depreciated = (base, baseText) => {
@@ -161,6 +186,7 @@ export function calcItem(item, ctx = {}) {
       out = { raw: item.appraisal, formula: `문화재 감정가 ${fmt(item.appraisal)} (감가 없음)`, warnings: [] }; break;
     case "building:demolition": {
       need(item, "unitPrice", "area", "remainingLife", "life");
+      if (item.remainingLife > item.life) throw new Error("'remainingLife' 값이 내용연수보다 깁니다");
       const rate = roundHalfUp((0.2 + 0.8 * (item.remainingLife / item.life)) * 100, 2);
       const l = loss ?? 100;
       out = { raw: item.unitPrice * item.area * pct(rate) * pct(l), residualRate: rate, warnings: [],
@@ -179,10 +205,10 @@ export function calcItem(item, ctx = {}) {
       need(item, "unitPrice", "units");
       out = depreciated(item.unitPrice * item.units, `단위당 단가 ${fmt(item.unitPrice)} × 소실단위 ${fmt(item.units)}`); break;
     case "structure:book":
-      need(item, "bookValue", "damagedUnits", "totalUnits", "lossRate");
+      need(item, "bookValue", "lossRate"); share(item);
       out = noDep(item.bookValue * item.damagedUnits / item.totalUnits, `장부가액 ${fmt(item.bookValue)} × (${fmt(item.damagedUnits)}/${fmt(item.totalUnits)})`); break;
     case "structure:originalCost":
-      need(item, "originalCost", "priceIndexPct", "damagedUnits", "totalUnits");
+      need(item, "originalCost", "priceIndexPct"); share(item);
       out = depreciated(item.originalCost * pct(item.priceIndexPct) * item.damagedUnits / item.totalUnits,
         `원시건축비 ${fmt(item.originalCost)} × 물가상승률 ${item.priceIndexPct}% × (${fmt(item.damagedUnits)}/${fmt(item.totalUnits)})`); break;
     // 영업시설
@@ -191,12 +217,12 @@ export function calcItem(item, ctx = {}) {
       out = depreciated(item.unitPrice * item.area, `㎡당 단가 ${fmt(item.unitPrice)} × 소실면적 ${fmt(item.area)}㎡`); break;
     // 기계·운반구·공구·집기·가재 (개별 재구입비)
     case "machinery:replacement": case "otherTransport:replacement":
-    case "tools:individual": case "furniture:individual": case "householdGoods:individual":
+    case "tools:individual": case "furniture:individual": case "householdGoods:individual": case "other:replacement":
       need(item, "price");
       out = depreciated(item.price * qty, `재구입비 ${fmt(item.price)} × ${fmt(qty)}개`); break;
     case "machinery:appraisal": case "otherTransport:appraisal":
       need(item, "value", "lossRate"); out = noDep(item.value, `감정평가액 ${fmt(item.value)}`); break;
-    case "machinery:book": case "otherTransport:book": case "tools:book": case "furniture:book": case "inventory:book":
+    case "machinery:book": case "otherTransport:book": case "tools:book": case "furniture:book":
       need(item, "value", "lossRate"); out = noDep(item.value, `장부가액 ${fmt(item.value)}`); break;
     case "tools:lumpSum": case "householdGoods:lumpSum":
       need(item, "price"); out = lumpSum(item.price, `재구입비 합계 ${fmt(item.price)}`); break;
@@ -216,10 +242,12 @@ export function calcItem(item, ctx = {}) {
     case "vehicle:market":
       need(item, "price"); out = noDep(item.price * qty, `시중매매가('중') ${fmt(item.price)} × ${fmt(qty)}대`); break;
     case "vehicle:repair": out = repair(item, cat, rules, false); break;
-    // 재고
+    // 재고 — 남은 물건을 팔거나 돌려받은 돈(환입금액)은 피해액에서 뺀다(제3장·제4장)
+    case "inventory:book":
+      need(item, "value", "lossRate"); out = salvage(item, noDep(item.value, `장부가액 ${fmt(item.value)}`)); break;
     case "inventory:estimate":
       need(item, "annualSales", "turnover", "lossRate");
-      out = noDep(item.annualSales / item.turnover, `연간매출액 ${fmt(item.annualSales)} ÷ 재고자산회전율 ${item.turnover}`); break;
+      out = salvage(item, noDep(item.annualSales / item.turnover, `연간매출액 ${fmt(item.annualSales)} ÷ 재고자산회전율 ${item.turnover}`)); break;
     // 예술품·귀중품
     case "artwork:appraisal": case "valuables:appraisal":
       need(item, "value"); out = noDep(item.value * qty, `감정가 ${fmt(item.value)} (감가 없음)`); break;
@@ -233,6 +261,7 @@ export function calcItem(item, ctx = {}) {
     // 임야
     case "forest:difference":
       need(item, "before", "residual");
+      if (item.residual > item.before) throw new Error("'residual' 값이 소실 전 입목가보다 큽니다");
       out = { raw: item.before - item.residual, formula: `소실 전 입목가 ${fmt(item.before)} − 잔존가 ${fmt(item.residual)}`, warnings: [] }; break;
     // 기타
     case "other:current":
@@ -241,6 +270,7 @@ export function calcItem(item, ctx = {}) {
       if (m === "repair" && FINAL_RESIDUAL[cat] != null) { out = repair(item, cat, rules, true); break; }
       throw new Error(`지원하지 않는 산정방식: ${cat}/${m}`);
   }
+  if (item.elapsed > 100 && out.residualRate != null && item.residualRateOverride == null) out.warnings.push(`경과연수 ${item.elapsed}년이 맞는지 확인하세요(만든 해가 아니라 지난 햇수를 넣습니다)`);
   const amount = roundHalfUp(out.raw);
   return { ...out, category: cat, method: m, label: item.label ?? "", amount, formula: `${out.formula} = ${fmt(amount)}천원` };
 }

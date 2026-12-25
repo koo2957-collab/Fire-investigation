@@ -59,7 +59,7 @@ function steps(x, isFirstOfCat, prevMethod) {
   rows.push([`어떤 ${cat.name} 피해인가요?`, `설명 칸에 '${x.label}' 입력 → [다음]`]);
   if (cat.methods.length > 1)
     rows.push(["어떻게 계산할까요?", `'${m.name}' 카드 누르기${prevMethod === m.id ? " (앞 항목 방식이 이미 골라져 있어도 한 번 누름)" : ""} → 자동으로 넘어감`]);
-  for (const f of m.fields.filter((ff) => !AUTO_TEXT.has(ff.k))) {
+  for (const f of m.fields.filter((ff) => !AUTO_TEXT.has(ff.k) && !ff.opt)) {
     const q = questionOf(f), v = ask[f.k];
     if (f.type === "loss") {
       const opts = LOSS[f.table].options, o = opts.find((oo) => oo.value === x.loss);

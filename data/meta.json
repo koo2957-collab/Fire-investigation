@@ -4,7 +4,9 @@
   "decisions": [
     { "date": "2026-12-23", "item": "가재도구 간이평가 기준액", "decision": "제3장 표3-11~3-15 값 사용 (제4장 값은 householdGoods.json의 _unusedAlternate에 참고로만 보관)" },
     { "date": "2026-12-23", "item": "소실면적 6면 중 2면 이하 ×1/5", "decision": "적용 안 함 (매뉴얼 제2장: 규정에서 삭제)" },
-    { "date": "2026-12-23", "item": "잔존물제거비", "decision": "예술품·귀중품 제외(매뉴얼 제1장·부록 별표2). 제외 목록은 rules.json에서 변경 가능" }
+    { "date": "2026-12-23", "item": "잔존물제거비", "decision": "예술품·귀중품 제외(매뉴얼 제1장·부록 별표2). 제외 목록은 rules.json에서 변경 가능" },
+    { "date": "2026-12-25", "item": "중고 시세가 신품 감가액보다 낮은 기계·집기", "decision": "중고 시세를 재구입비로 하고 다시 감가하지 않음(중고 시세에 이미 감가가 들어 있음). 매뉴얼 제3장은 '재구입비로 하여 산정'이라고만 적어 해석이 필요했던 부분" },
+    { "date": "2026-12-25", "item": "철거예정 건물", "decision": "잔가율 공식(0.2+0.8×잔여/내용)에 손해율도 곱함. 매뉴얼 공식 상자에는 손해율이 없지만 본문은 이 비율을 '당해 건물의 잔가율로' 쓰라고 함" }
   ],
   "files": [
     { "file": "rules.json", "source": "제1~4장, 별표2", "complete": true, "verified": "본문 대조" },
@@ -14,12 +16,12 @@
     { "file": "furnitureUnitCost.json", "source": "제3장 제2절 집기비품 간이평가", "complete": true, "verified": "본문 대조" },
     { "file": "structure.json", "source": "표3-3, 표3-4", "complete": true, "verified": "본문 대조" },
     { "file": "facilityRatio.json", "source": "제3장 제1절 3.가", "complete": true, "verified": "본문 대조" },
-    { "file": "buildingUnitCost.json", "source": "별표4", "rows": 555, "complete": true, "verified": "raw·layout 두 추출본의 단가·내용연수 555쌍 순서 일치" },
-    { "file": "facilityUnitCost.json", "source": "별표5", "complete": true, "verified": "표 단위 파싱 + 손입력 단가 111세트 원문 존재 확인", "caution": "예식장 피뢰침/DATA/H-A 행 불분명, 자동제어·클린룸 단위 불분명(verified:false)" },
+    { "file": "buildingUnitCost.json", "source": "별표4", "rows": 555, "complete": true, "verified": "raw·layout 두 추출본의 단가·내용연수 555쌍 순서 일치, 2026-12-25 PDF 글자 위치로 다시 만든 행과 전부 일치" },
+    { "file": "facilityUnitCost.json", "source": "별표5", "complete": true, "verified": "표 단위 파싱 + 손입력 단가 111세트 원문 존재 확인", "caution": "예식장 DATA설비 칸은 원본이 빈칸(2026-12-25 그림 확인), 자동제어·클린룸 단위 불분명(verified:false)" },
     { "file": "usefulLifeBusiness.json", "source": "별표6, 별표7", "complete": false, "verified": "본문 대조", "caution": "숙박 및 음식점업(Code 55)까지만 수록" },
-    { "file": "priceMachinery.json", "source": "별표8", "rows": 2516, "complete": true, "verified": "layout 추출본과 단가·내용연수 대조(raw 쪽에만 있는 1행은 한 자리 단가로 정상)" },
-    { "file": "priceTools.json", "source": "별표9", "rows": 84, "complete": true, "verified": "layout 대조(raw 쪽에만 있는 4행은 한 자리 단가로 정상)" },
-    { "file": "priceGoods.json", "source": "별표10", "rows": 928, "complete": true, "verified": "layout 대조(raw 쪽에만 있는 2행은 한 자리 단가로 정상)" },
+    { "file": "priceMachinery.json", "source": "별표8", "rows": 2516, "complete": true, "verified": "layout 추출본과 단가·내용연수 대조, 2026-12-25 글자 위치로 다시 만든 행과 품명·단가·내용연수 전부 일치(raw 쪽에만 있는 1행은 한 자리 단가로 정상)" },
+    { "file": "priceTools.json", "source": "별표9", "rows": 84, "complete": true, "verified": "layout 대조, 2026-12-25 글자 위치로 다시 만든 행과 품명·단가·내용연수 전부 일치(raw 쪽에만 있는 4행은 한 자리 단가로 정상)" },
+    { "file": "priceGoods.json", "source": "별표10", "rows": 928, "complete": true, "verified": "layout 대조, 2026-12-25 글자 위치로 다시 만든 행과 품명·단가·내용연수 전부 일치(raw 쪽에만 있는 2행은 한 자리 단가로 정상)" },
     { "file": "vehiclePrice.json", "source": "서울특별시 열린데이터광장 시가표준액(차량) 2026년(행정안전부)", "complete": true, "verified": "원본 CSV와 행 수·가격 대조(checkData)", "caution": "매뉴얼 기준이 아닌 세금용 가격 — 화면 참고용, 피해액에 쓰지 않음. 특수차 제외. 해마다 갱신" },
     { "file": "inventoryTurnover.json", "source": "별표11", "rows": 67, "complete": false, "verified": "원문 행 수 일치", "caution": "2016년 자료, C24까지만 수록 — ECOS로 대체 예정" }
   ],

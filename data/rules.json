@@ -10,7 +10,8 @@
     "machinery": 0.1,
     "tools": 0.1,
     "furniture": 0.1,
-    "otherTransport": 0.1
+    "otherTransport": 0.1,
+    "other": 0.1
   },
   "rounding": {
     "_note": "제5장 예시로 검증: 잔가율은 % 소수점 셋째 자리 반올림 값을 계산에 사용, 피해액은 천원 단위 소수점 첫째 자리 반올림",

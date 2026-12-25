@@ -123,3 +123,30 @@ test("입력 누락과 미지원 방식은 오류", () => {
   assert.throws(() => calcItem({ category: "building", method: "magic" }, ctx), /지원하지 않는/);
   assert.throws(() => calcItem({ category: "machinery", method: "replacement", price: 100, lossRate: 50, residualRateOverride: 40 }, ctx), /사유/);
 });
+
+test("잘못된 숫자는 계산하지 않는다", () => {
+  const no = (it, re) => assert.throws(() => calcItem(it, {}), re, JSON.stringify(it));
+  no({ category: "structure", method: "book", bookValue: 100, damagedUnits: 1, totalUnits: 0, lossRate: 100 }, /totalUnits.*0보다 커야/);
+  no({ category: "structure", method: "book", bookValue: 100, damagedUnits: 30, totalUnits: 10, lossRate: 100 }, /전체단위보다/);
+  no({ category: "building", method: "standard", unitPrice: 1000, area: -5, elapsed: 1, life: 50, lossRate: 100 }, /area.*작을 수/);
+  no({ category: "inventory", method: "book", value: 1000, lossRate: 1000 }, /100%를 넘을/);
+  no({ category: "inventory", method: "estimate", annualSales: 1000, turnover: 0, lossRate: 100 }, /turnover.*커야/);
+  no({ category: "forest", method: "difference", before: 100, residual: 500 }, /residual.*보다 큽니다/);
+  no({ category: "building", method: "demolition", unitPrice: 1000, area: 10, remainingLife: 60, life: 50, lossRate: 100 }, /remainingLife.*깁니다/);
+  no({ category: "tools", method: "individual", price: 100, qty: -1, elapsed: 1, life: 9, lossRate: 100 }, /qty/);
+  const y = calcItem({ category: "tools", method: "individual", price: 100, elapsed: 2015, life: 9, lossRate: 100 }, {});
+  assert.ok(y.warnings.some((w) => w.includes("2015년이 맞는지")), "연도를 경과연수에 넣으면 알린다");
+});
+
+test("재고 환입금액 공제, 기타 재구입비(최종잔가율 10%), 해체·운반비를 뺀 20% 판단", () => {
+  const inv = { category: "inventory", method: "book", value: 1000, lossRate: 100 };
+  assert.equal(calcItem({ ...inv, salvage: 300 }, {}).amount, 700);
+  const over = calcItem({ ...inv, salvage: 3000 }, {});
+  assert.equal(over.amount, 0); assert.ok(over.warnings.length);
+  const o = { category: "other", method: "replacement", price: 1000, qty: 2, elapsed: 5, life: 10, lossRate: 50 };
+  assert.equal(calcItem(o, {}).amount, 550);
+  assert.equal(calcItem({ ...o, elapsed: 30, lossRate: 100 }, {}).amount, 200);
+  const r = { category: "machinery", method: "repair", quotes: [230, 230], replacementCost: 1000, elapsed: 5, life: 10 };
+  assert.equal(calcItem(r, {}).amount, 127);
+  assert.equal(calcItem({ ...r, sideCost: 50 }, {}).amount, 230);
+});
