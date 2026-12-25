@@ -438,7 +438,7 @@ function viewItemStep(c, itemId, qKey) {
   const last = i === qs.length - 1;
   mount(
     h("div", { class: "stickyhead" },
-      qbar(`${cat.icon} ${it.label || cat.name}`, i > 0 ? itemHash(c, it, qs[i - 1].key) : back, h("a", { class: "mini", href: itemHash(c, it, "all") }, "한 화면")),
+      qbar(`${cat.icon} ${it.label || cat.name}`, i > 0 ? itemHash(c, it, qs[i - 1].key) : back, h("a", { class: "mini", href: itemHash(c, it, "all") }, "한 번에 입력")),
       progress(i + 1, qs.length)),
     h("main", { class: "page with-nav q" }, stepHead(i + 1, qs.length, q.title, q.hint), body, last ? disclaimer() : null),
     stepNav({ next: last ? back : () => go(nextHash()), nextLabel: last ? `저장 · ${cat.name} 목록으로` : "다음", info }));
@@ -596,7 +596,7 @@ function viewItemAll(c, itemId) {
   const desc = h("p", { class: "desc" }, methodOf(it).desc);
 
   mount(
-    topbar(`${cat.icon} ${cat.name}`, { hash: stepHash(c, it.category), label: cat.name }, h("a", { class: "mini", href: itemHash(c, it, "what") }, "단계별")),
+    topbar(`${cat.icon} ${cat.name}`, { hash: stepHash(c, it.category), label: cat.name }, h("a", { class: "mini", href: itemHash(c, it, "what") }, "하나씩 입력")),
     h("main", { class: "page with-result" },
       field("설명(품명·위치)", h("input", { value: it.label, placeholder: "예: 2~3층 내부, 냉장고", oninput: (e) => { it.label = e.target.value; save(); } })),
       photoStrip(c, it, save),
@@ -985,9 +985,11 @@ function compositeHelper(it, patch) {
 
 // ── 시트(아래에서 올라오는 창) ─────────────────────────
 const sheet = (...a) => sheetWin(...a);
-function sheetWin(title, ...content) {
+// 큰 창(전체 화면)은 제목 대신 { title, full: true }
+function sheetWin(head, ...content) {
+  const { title, full = false } = typeof head === "object" ? head : { title: head };
   const close = () => wrap.remove();
-  const wrap = h("div", { class: "sheet-wrap", onclick: (e) => { if (e.target === wrap) close(); } },
+  const wrap = h("div", { class: `sheet-wrap${full ? " full" : ""}`, onclick: (e) => { if (e.target === wrap) close(); } },
     h("div", { class: "sheet" },
       h("div", { class: "sheet-head" }, h("strong", {}, title), h("button", { class: "btn small", onclick: close }, "닫기")),
       h("div", { class: "sheet-body" }, content)));
@@ -1197,9 +1199,10 @@ function addressSheet(c) {
     } catch (e) { list.replaceChildren(h("p", { class: "need" }, e.message)); }
   };
   const input = h("input", { type: "search", class: "search", value: c.address || "", placeholder: "도로명·지번·건물명 (예: 사하구 낙동대로 398)", onkeydown: (e) => { if (e.key === "Enter") run(); } });
-  const close = sheet("주소 조회",
-    h("p", { class: "hint" }, "주소 검색어와 지번 코드가 중계 서버를 거쳐 행정안전부·국토교통부·브이월드 공공 API로 전송됩니다. 피해 내용·금액은 보내지 않습니다."),
-    h("div", { class: "inrow" }, input, h("button", { class: "btn", onclick: run }, "검색")), list);
+  const close = sheet({ title: "주소 조회", full: true },
+    h("div", { class: "inrow sheet-search" }, input, h("button", { class: "btn primary", onclick: run }, "검색")), list,
+    h("p", { class: "hint" }, "주소 검색어와 지번 코드가 중계 서버를 거쳐 행정안전부·국토교통부·브이월드 공공 API로 전송됩니다. 피해 내용·금액은 보내지 않습니다."));
+  input.focus(); input.select();
   if (!relaySettings().url) list.replaceChildren(h("p", { class: "need" }, "중계 서버가 설정되지 않았습니다."), h("a", { class: "btn", href: "#/settings" }, "설정으로"));
 }
 
@@ -1490,34 +1493,51 @@ function backupCard(cases) {
       h("button", { class: "btn", onclick: importBackup }, "백업 가져오기")));
 }
 
+// 주소 연동: 연결되면 입력칸을 접고 '연결됨'만 보인다. 설정을 다시 열면 지금도 되는지 확인해서 보여 준다.
+function relayCard() {
+  const card = h("section", { class: "card relay" });
+  const draw = (...kids) => card.replaceChildren(h("h2", {}, "주소 연동 (중계 서버)"), ...kids.filter(Boolean));
+  const change = () => h("button", { type: "button", class: "btn small", onclick: () => form() }, "설정 변경");
+  const connected = (d) => {
+    const miss = [!d.keys?.juso && "도로명주소", !d.keys?.dataGoKr && "공공데이터포털"].filter(Boolean);
+    draw(h("div", { class: "relay-state ok", role: "status" }, h("span", { class: "ico" }, "✅"),
+      h("div", { class: "grow" }, h("strong", {}, "연결됨"), h("small", {}, d.mock ? "모의 자료(실제 건물 정보가 아님)" : "이제 주소를 조회할 수 있습니다")), change()),
+    miss.length ? h("p", { class: "warn" }, `중계 서버에 ${miss.join("·")} 인증키가 없어 일부 조회가 되지 않습니다.`) : null);
+  };
+  const form = (error) => {
+    const cur = relaySettings();
+    const url = h("input", { value: cur.url, placeholder: "https://fire-damage-relay.○○.workers.dev", inputMode: "url", autocapitalize: "off" });
+    const tok = h("input", { value: cur.token, placeholder: "중계 서버에 정한 접근코드", type: "password", autocomplete: "off" });
+    const out = h("div", { role: "status" }, error ? h("p", { class: "need" }, error) : null);
+    const btn = h("button", { type: "button", class: "btn primary big", onclick: async () => {
+      out.replaceChildren(); btn.disabled = true; btn.textContent = "연결 중…";
+      try {
+        saveRelaySettings({ url: url.value, token: tok.value });
+        const d = await relay("/health");
+        connected(d); toast("✅ 중계 서버에 연결됐습니다");
+      } catch (e) { out.replaceChildren(h("p", { class: "need" }, e.message)); btn.disabled = false; btn.textContent = "연결하기"; }
+    } }, "연결하기");
+    draw(h("p", { class: "hint" }, "건축물대장·실거래가는 중계 서버를 거쳐 조회합니다. 공공 API 인증키는 중계 서버에만 두고 이 앱에는 넣지 않습니다."),
+      field("중계 서버 주소", url), field("접근코드", tok), out, btn);
+  };
+  if (!relaySettings().url) form();
+  else {
+    let left = false; // 확인하는 사이 '설정 변경'을 눌렀으면 그 화면을 덮지 않는다
+    const wait = change(); wait.addEventListener("click", () => { left = true; });
+    draw(h("div", { class: "relay-state" }, h("span", { class: "ico" }, "⏳"), h("div", { class: "grow" }, h("strong", {}, "연결 확인 중…")), wait));
+    relay("/health", {}, { timeout: 10000 }).then((d) => { if (!left) connected(d); }, (e) => {
+      if (!left) draw(h("div", { class: "relay-state bad", role: "status" }, h("span", { class: "ico" }, "⚠️"), h("div", { class: "grow" }, h("strong", {}, "지금은 연결되지 않습니다"), h("small", {}, e.message)), change()));
+    });
+  }
+  return card;
+}
+
 async function viewSettings() {
   const cases = await store.allCases();
-  const cur = relaySettings();
-  const url = h("input", { value: cur.url, placeholder: "https://fire-damage-relay.○○.workers.dev", inputMode: "url", autocapitalize: "off" });
-  const tok = h("input", { value: cur.token, placeholder: "중계 서버에 정한 접근코드", type: "password", autocomplete: "off" });
-  const out = h("div");
-  const save = () => {
-    try { saveRelaySettings({ url: url.value, token: tok.value }); return true; } catch (e) { out.replaceChildren(h("p", { class: "need" }, e.message)); return false; }
-  };
   mount(topbar("설정", { hash: "#/", label: "목록" }),
     h("main", { class: "page" },
       backupCard(cases),
-      h("section", { class: "card" }, h("h2", {}, "주소 연동 (중계 서버)"),
-        h("p", { class: "hint" }, "건축물대장·실거래가·공시지가는 중계 서버를 거쳐 조회합니다. 공공 API 인증키는 중계 서버에만 두고 이 앱에는 넣지 않습니다."),
-        field("중계 서버 주소", url), field("접근코드", tok),
-        h("div", { class: "actions two" },
-          h("button", { class: "btn primary", onclick: () => { if (save()) toast("저장했습니다"); } }, "저장"),
-          h("button", { class: "btn", onclick: async () => {
-            if (!save()) return;
-            out.replaceChildren(h("p", { class: "hint" }, "확인 중…"));
-            try {
-              const d = await relay("/health");
-              const yn = (b) => (b ? "있음" : "없음");
-              out.replaceChildren(h("p", {}, "✅ 연결됨", d.mock ? " — 모의 자료(실제 건물 정보가 아님)" : ""),
-                h("p", { class: "hint" }, `도로명주소 키 ${yn(d.keys.juso)} · 공공데이터포털 키 ${yn(d.keys.dataGoKr)} · 브이월드 키 ${yn(d.keys.vworld)} · 쇼핑 검색 키 ${yn(d.keys.shop)}`));
-            } catch (e) { out.replaceChildren(h("p", { class: "need" }, e.message)); }
-          } }, "연결 확인")),
-        out),
+      relayCard(),
       h("section", { class: "card" }, h("h2", {}, "보내는 정보"),
         h("p", { class: "hint" }, "주소 검색어, 지번 코드, 동·호, 계약월만 보냅니다. 피해 내용·금액·조사자 정보는 보내지 않으며, 사건 자료는 이 기기에만 저장됩니다."),
         h("p", { class: "hint" }, "AI 기능은 없습니다. 현장사진은 이 기기에만 저장되고 밖으로 보내지 않습니다(백업 파일에도 들어가지 않음). 쇼핑 검색은 검색어(품명·모델명)만 보냅니다.")),

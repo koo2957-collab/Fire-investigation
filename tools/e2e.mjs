@@ -227,9 +227,9 @@ try {
   expect("삭제 → 건물 단계, 항목 1개 남음", r.endsWith("/s/building | 1"), r);
 
   // 한 화면 보기(익숙한 사용자용)
-  await ev(`document.querySelector("main .list .row").click(); await T.sleep(400); await T.click("한 화면"); await T.sleep(400);`);
+  await ev(`document.querySelector("main .list .row").click(); await T.sleep(400); await T.click("한 번에 입력"); await T.sleep(400);`);
   r = await ev(`return location.hash + " | " + T.result();`);
-  expect("한 화면 보기: 모든 칸과 결과 16,603", r.includes("/all") && r.includes("16,603"), r);
+  expect("한 번에 입력: 모든 칸과 결과 16,603", r.includes("/all") && r.includes("16,603"), r);
   await ev(`await T.click("완료"); await T.sleep(300);`);
 
   // 화재피해 조사서
@@ -291,15 +291,20 @@ try {
   await shot("12b-list-deleted");
 
   // ── 4단계 주소 연동 (모의 중계 서버) ──
-  await ev(`location.hash = "#/settings"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("연결 확인"); await T.sleep(800);`);
+  await ev(`location.hash = "#/settings"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("연결하기"); await T.sleep(800); window.V = [document.querySelector(".toast:last-of-type")?.innerText, !!T.field("접근코드")];`);
   r = await ev(`return document.querySelector("main").innerText;`);
+  const conn = await ev(`location.hash = "#/"; await T.sleep(400); location.hash = "#/settings"; await T.sleep(900); V.push(document.querySelector(".relay-state.ok") ? "다시 열어도 연결됨" : "안 보임", !!T.field("접근코드"));
+    await T.click("설정 변경"); V.push(T.field("중계 서버 주소").querySelector("input").value); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); return V.join(" | ");`);
+  expect("설정: 연결되면 알림·입력칸 접힘, 다시 열어도 연결됨, 설정 변경으로 펼침", conn === "✅ 중계 서버에 연결됐습니다 | false | 다시 열어도 연결됨 | false | http://localhost:8787", conn);
   expect("설정: 중계 서버 연결 확인(모의 자료 표시)", r.includes("연결됨") && r.includes("모의 자료"), r.slice(0, 300));
   await shot("13-settings");
   await ev(`location.hash = "#/"; await T.sleep(400); await T.click("새 사건"); await T.sleep(400); await T.type("대상명", "주소 연동 시험");
     const d = T.field("화재일").querySelector("input"); d.value = "2026-12-23"; d.dispatchEvent(new Event("change", { bubbles: true })); await T.sleep(100);
     await T.click("🔍 조회"); await T.sleep(200);
-    const q = document.querySelector(".sheet .search"); q.value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800);
-    document.querySelector(".sheet .list .row").click(); await T.sleep(1200);`);
+    const q = document.querySelector(".sheet .search"); const b = q.getBoundingClientRect(); window.V = [document.activeElement === q, b.top < 150, b.right <= innerWidth].join(); q.value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800);`);
+  await shot("13b-address-search");
+  expect("주소 조회 창: 검색칸이 맨 위에 있고 바로 입력 가능", (await ev(`return V;`)) === "true,true,true", await ev(`return V;`));
+  await ev(`document.querySelector(".sheet .list .row").click(); await T.sleep(1200);`);
   r = await ev(`return document.querySelector(".card.site")?.innerText ?? "(없음)";`);
   expect("주소 조회 → 건축물대장 101동·철근콘크리트·지상15층·경과 16년", r.includes("101동 · 공동주택(아파트)") && r.includes("지상 15층") && r.includes("경과연수 16년"), r);
   await shot("14-site");

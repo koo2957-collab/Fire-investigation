@@ -1,5 +1,5 @@
 // 오프라인용 캐시 — 앱 파일과 기준표를 미리 받아 둔다. 파일을 바꾸면 VERSION을 올린다.
-const VERSION = "v0.9.8";
+const VERSION = "v0.9.9";
 const CACHE = `fire-damage-${VERSION}`;
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "icons/icon.svg", "css/app.css",
