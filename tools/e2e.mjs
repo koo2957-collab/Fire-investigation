@@ -256,15 +256,23 @@ try {
   expect("백업 가져오기: 사건 추가, 총 774천원(704×1.1)", r.includes("가져온 사건") && r.includes("774천원"), r);
   await shot("12-list-imported");
 
-  // 첫 화면 사건 삭제: 취소하면 그대로, 확인하면 그 사건만 지워진다
-  r = await ev(`const names = () => [...document.querySelectorAll(".caserow strong")].map((e) => e.textContent);
-    const del = () => [...document.querySelectorAll(".caserow")].find((e) => e.innerText.includes("가져온 사건")).querySelector(".casedel");
-    const orig = window.confirm; let msg = ""; const before = names();
-    window.confirm = (m) => { msg = m; return false; }; del().click(); await T.sleep(400); const kept = names();
-    window.confirm = () => true; del().click(); await T.sleep(600); const after = names();
-    window.confirm = orig; return { msg, before, kept, after, hash: location.hash };`);
-  expect("첫 화면 삭제: 이름·금액 확인, 취소하면 유지", r.msg.includes("가져온 사건") && r.msg.includes("774천원") && r.kept.join() === r.before.join(), JSON.stringify(r));
-  expect("첫 화면 삭제: 확인하면 그 사건만 삭제", r.before.length > 1 && r.after.join() === r.before.filter((x) => x !== "가져온 사건").join() && r.hash === "#/", JSON.stringify(r));
+  // 첫 화면 편집: 평소에는 삭제가 안 보이고, 편집에서 고른 사건만(여러 건도) 지워진다. 취소·완료하면 그대로
+  await ev(`const st = await import("/src/store.js"); for (const n of ["지울 사건 A", "지울 사건 B"]) await st.putCase({ id: st.newId(), name: n, items: [], cats: [] });
+    location.hash = "#/settings"; await T.sleep(400); location.hash = "#/"; await T.sleep(500);
+    window.L = { names: () => [...document.querySelectorAll(".cases .list strong")].map((e) => e.textContent), del: () => document.querySelector(".cases-del .btn"),
+      pick: async (n) => { [...document.querySelectorAll(".cases .row")].find((e) => e.innerText.includes(n)).click(); await T.sleep(100); } };`);
+  r = await ev(`const plain = !L.del() && !document.querySelector(".cases [role=checkbox]"); await T.click("편집"); const off = L.del().disabled;
+    await L.pick("지울 사건 A"); await L.pick("지울 사건 A"); const off2 = L.del().disabled; return { plain, off, off2, hash: location.hash };`);
+  expect("첫 화면: 평소 삭제 표시 없음, 편집에서 고르기 전·선택 해제 시 삭제 불가", r.plain && r.off && r.off2 && r.hash === "#/", JSON.stringify(r));
+  r = await ev(`for (const n of ["가져온 사건", "지울 사건 A", "지울 사건 B"]) await L.pick(n); return L.del().textContent;`);
+  await shot("12a-list-edit");
+  expect("편집: 선택한 3건 삭제", r === "선택한 3건 삭제", r);
+  r = await ev(`const orig = window.confirm; let msg = ""; const before = L.names();
+    window.confirm = (m) => { msg = m; return false; }; L.del().click(); await T.sleep(400); const kept = L.names();
+    window.confirm = () => true; L.del().click(); await T.sleep(700); const after = L.names();
+    window.confirm = orig; return { msg, before, kept, after, plain: !L.del(), hash: location.hash };`);
+  expect("편집: 이름·금액 확인, 취소하면 유지", r.msg.includes("사건 3건") && r.msg.includes("가져온 사건 (774천원)") && r.kept.join() === r.before.join(), JSON.stringify(r));
+  expect("편집: 확인하면 고른 사건만 삭제하고 평소 목록으로", r.before.length > 3 && r.after.join() === r.before.filter((x) => x !== "가져온 사건" && !x.startsWith("지울 사건")).join() && r.plain && r.hash === "#/", JSON.stringify(r));
   await shot("12b-list-deleted");
 
   // ── 4단계 주소 연동 (모의 중계 서버) ──
