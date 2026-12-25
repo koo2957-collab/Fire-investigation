@@ -5,7 +5,7 @@ compatibility_date = "2026-01-01"
 
 [vars]
 # 앱을 올린 주소(https://…)를 쉼표로 구분해 넣는다. 다른 사이트에서는 이 중계 서버를 쓸 수 없다.
-ALLOWED_ORIGINS = "https://fire-damage-app.koo2957.workers.dev,https://koo2957-collab.github.io"
+ALLOWED_ORIGINS = "https://koo2957-collab.github.io"
 # 브이월드 인증키 발급 때 등록한 서비스 URL(도메인)
 VWORLD_DOMAIN = ""
 
