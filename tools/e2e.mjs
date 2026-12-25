@@ -254,7 +254,8 @@ try {
   expect("PDF 생성", pdf2.data.length > 10000, pdf2.data.length);
 
   // 백업 가져오기(같은 id가 없으면 그대로, 있으면 사본)
-  const backup = { app: "fire-damage-calculator", format: 1, cases: [{ id: "imp1", name: "가져온 사건", fireDate: "2026-12-01", items: [
+  const backup = { app: "fire-damage-calculator", format: 1, cases: [{ id: "imp1", name: "가져온 사건", trial: { unit: "천원", nfds: { total: 1 } }, // 예전 비교 기록이 있는 사건도 그대로 열린다
+    fireDate: "2026-12-01", items: [
     { id: "i1", category: "building", method: "standard", unitPrice: 704, area: 10, elapsed: 0, life: 50, lossTable: "building", lossOption: "B9", lossRate: 10 },
     { id: "i2", category: "nope", method: "x" }] }] };
   r = await ev(`location.hash = "#/"; await T.sleep(500); const home = document.querySelector("main").innerText;
@@ -267,7 +268,7 @@ try {
   await shot("12-settings-backup");
   await ev(`await T.importFile(${JSON.stringify(JSON.stringify(backup))});`);
   r = await ev(`return location.hash + document.querySelector("main").innerText;`);
-  expect("백업 가져오기: 사건 추가, 총 774천원(704×1.1)", !r.startsWith("#/settings") && r.includes("가져온 사건") && r.includes("774천원"), r);
+  expect("백업 가져오기: 사건 추가, 총 774천원(704×1.1)", !r.startsWith("#/settings") && !r.includes("시범") && r.includes("가져온 사건") && r.includes("774천원"), r);
   await shot("12-list-imported");
 
   // 첫 화면 편집: 평소에는 삭제가 안 보이고, 편집에서 고른 사건만(여러 건도) 지워진다. 취소·완료하면 그대로
@@ -389,27 +390,25 @@ try {
   await shot("22b-check-photo");
   await ev(`await T.step("done"); location.hash = T.base() + "/report"; await T.sleep(600);`);
 
-  // ── 6단계 시범 운영 비교 ──
-  await ev(`location.hash = location.hash.replace("/report", "/trial"); await T.sleep(600);
-    window.ROW = (label) => [...document.querySelectorAll(".trow")].find((r) => r.querySelector("strong").textContent === label);
-    window.APPV = (label) => Number(ROW(label).querySelector(".appv span").textContent.replace(/,/g, ""));
-    const set = async (label, v) => { const i = ROW(label).querySelector("input"); i.value = String(v); i.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(80); };
-    await set("[1] 건물", APPV("[1] 건물") - 10); await set("[10] 총 피해액", APPV("[10] 총 피해액"));`);
-  r = await ev(`return [document.querySelector(".trial-head").innerText, ROW("[1] 건물").querySelector(".badge").textContent, ROW("[10] 총 피해액").querySelector(".badge").textContent].join(" | ");`);
-  expect("시범 운영: [1] 10천원 차이·총액 일치·원인 미기재 경고", r.includes("일치 1 / 비교 2줄") && r.includes("원인을 고르지 않은 줄: [1] 건물") && r.includes("+10천원") && r.endsWith("| 일치"), r);
-  await shot("23-trial");
-  await ev(`await T.click("단가 선택", ROW("[1] 건물")); await T.type("현장 입력 소요", "7"); [...document.querySelectorAll("label.check")].find((l) => l.textContent.includes("주소 조회")).querySelector("input").click(); await T.sleep(100);`);
-  r = await ev(`return document.querySelector(".trial-head").innerText;`);
-  expect("원인 고르면 경고 사라짐", !r.includes("원인을 고르지 않은 줄") && !r.includes("null"), r);
-  await ev(`await T.click("전체 결과"); await T.sleep(600);`);
-  r = await ev(`return document.querySelector("main").innerText;`);
-  expect("시범 운영 결과: 비교 1건·총액 일치·원인 '단가 선택'·입력 7분·주소 조회 1", r.includes("1 / 1건") && r.includes("단가 선택") && r.includes("7분 (1건)") && /주소 조회 사용\s*1건/.test(r) && r.includes("총액 일치"), r.slice(0, 600));
-  await shot("24-trial-all");
+  // 결과 화면 정리: 비교·사건 백업·겹치는 조사서 버튼 없음. 요약표와 ✕ 닫기
+  r = await ev(`const x1 = document.querySelector(".topbar .x")?.getAttribute("href"); await T.step("done"); const main = document.querySelector("main").innerText;
+    await T.click("입력용 요약표"); await T.sleep(400); const text = document.querySelector("main").innerText.replace(/\\s+/g, " "); const x2 = document.querySelector(".topbar .x")?.getAttribute("href");
+    return { x1, x2, main, text, hash: location.hash, wide: document.documentElement.scrollWidth <= innerWidth };`);
+  expect("결과 화면: 비교·사건 백업·겹치는 조사서 버튼 없음, 사건 삭제 있음", !/비교|백업|화재피해 조사서/.test(r.main) && r.main.includes("사건 삭제"), r.main.slice(-300));
+  expect("입력용 요약표: 냉장고 입력값·근거·합계, 화면 폭 안", r.hash.endsWith("/entry") && r.text.includes("[4] 가재도구 · 냉장고") && r.text.includes("재구입비(1개) 2,179 천원") && r.text.includes("경과연수 3 년") && r.text.includes("손해율 100%") && r.text.includes("잔가율 60%") && r.text.includes("피해액 1,307천원") && r.text.includes("총 피해액") && !/undefined|null|NaN/.test(r.text) && r.wide, r.text.slice(0, 1500));
+  expect("조사서·요약표 오른쪽 위 ✕ → 첫 화면 목록", r.x1 === "#/" && r.x2 === "#/", JSON.stringify([r.x1, r.x2]));
+  await shot("23-entry");
+  await ev(`await T.step("done"); window.scrollTo(0, 99999); await T.sleep(200);`);
+  await shot("24-done-bottom");
+  r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "del1", name: "결과에서 지울 사건", items: [], cats: [] }); location.hash = "#/case/del1/s/done"; await T.sleep(500);
+    const orig = window.confirm; let msg = ""; window.confirm = (m) => { msg = m; return false; }; await T.click("사건 삭제"); await T.sleep(300); const kept = !!(await st.getCase("del1"));
+    window.confirm = () => true; await T.click("사건 삭제"); await T.sleep(700); window.confirm = orig; return { msg, kept, gone: !(await st.getCase("del1")), hash: location.hash };`);
+  expect("결과 화면 사건 삭제: 취소하면 유지, 확인하면 삭제 후 목록", r.msg.includes("결과에서 지울 사건") && r.msg.includes("현장사진") && r.kept && r.gone && r.hash === "#/", JSON.stringify(r));
 
   // 사건이 많을 때: 20건씩 더 보기, 검색, 검색을 바꿔도 선택 유지, 고른 것만 삭제
   r = await ev(`const st = await import("/src/store.js"); window.L0 = (await st.allCases()).length;
     for (let i = 1; i <= 24; i++) await st.putCase({ id: "many" + i, name: "많은 사건 " + String(i).padStart(2, "0"), address: i % 2 ? "하단동" : "괴정동", fireDate: "2026-11-" + String(i).padStart(2, "0"), items: [], cats: [] });
-    location.hash = "#/"; await T.sleep(600); window.rowsN = () => document.querySelectorAll(".cases .list .row").length;
+    location.hash = "#/settings"; await T.sleep(300); location.hash = "#/"; await T.sleep(600); window.rowsN = () => document.querySelectorAll(".cases .list .row").length;
     window.find = async (q) => { const i = document.querySelector(".cases .search"); i.value = q; i.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(100); };
     const first = rowsN(), more = T.btn("더 보기").textContent; await T.click("더 보기"); return { L0, first, more, all: rowsN(), gone: !T.btn("더 보기") };`);
   expect("사건 목록: 20건만 보이고 더 보기로 나머지", r.first === 20 && r.more === `더 보기 (남은 ${r.L0 + 4}건)` && r.all === r.L0 + 24 && r.gone, JSON.stringify(r));

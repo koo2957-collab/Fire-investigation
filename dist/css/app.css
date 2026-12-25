@@ -88,6 +88,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--ink); outli
 .cases { display: flex; flex-direction: column; gap: 6px; }
 .cases-head { display: flex; justify-content: space-between; align-items: center; padding-left: 4px; color: var(--muted); font-size: 14px; }
 .linkbtn { background: none; border: 0; padding: 0 8px; min-height: 44px; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
+.casedel { align-self: center; font-weight: 500; font-size: 14.5px; color: var(--danger); }
+.entry h2 { overflow-wrap: anywhere; }
+.entry th { white-space: nowrap; vertical-align: top; }
+.entry td { overflow-wrap: anywhere; }
 .cases button.row { font: inherit; color: inherit; cursor: pointer; }
 .tick { flex: none; width: 24px; height: 24px; border: 2px solid #c5c8ce; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
 .row[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
@@ -213,31 +217,6 @@ a.btn { display: flex; align-items: center; justify-content: center; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 14.5px; }
 label.check input { width: 22px; height: 22px; }
 .list.pick .row.on { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
-
-/* ── 시범 운영 ─────────────────────────────────────── */
-.trial-head { gap: 4px; }
-.trial-head strong { font-size: 17px; }
-.trial-rows { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
-.card.trow { gap: 6px; padding: 12px; }
-.card.trow.sum { border-color: var(--accent); }
-.trow-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.trow-vals { display: flex; flex-direction: column; gap: 6px; }
-.trow-vals .appv { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
-.trow-vals .appv span { font-size: 17px; font-weight: 600; }
-.trow-vals .nf { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.badge.ok { background: #2e7d32; color: #fff; }
-.badge.bad { background: var(--danger); color: #fff; }
-.causes { display: flex; flex-direction: column; gap: 6px; }
-.causes .chip { min-height: 34px; font-size: 13.5px; }
-.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.stat { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
-.stat small { color: var(--muted); font-size: 12px; }
-.stat strong { font-size: 16px; font-variant-numeric: tabular-nums; }
-ul.bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-ul.bars li { display: grid; grid-template-columns: 7.5em 1fr 2em; align-items: center; gap: 8px; font-size: 14px; }
-ul.bars .bar { height: 12px; background: var(--accent); border-radius: 6px; }
-ul.bars strong { text-align: right; }
-.trow-head .badge:not(.ok):not(.bad) { color: var(--muted); background: #eee; }
 
 /* ── 단계별 입력 ───────────────────────────────────── */
 .stickyhead { position: sticky; top: 0; z-index: 5; }

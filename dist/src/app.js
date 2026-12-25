@@ -5,7 +5,6 @@ import { buildReport, summaryTSV } from "./report.js";
 import { table, loadCore, flattenFacility, norm } from "./data.js";
 import * as store from "./store.js";
 import { relay, relaySettings, saveRelaySettings } from "./api.js";
-import { TRIAL_ROWS, CAUSES, appAmounts, toThousand, compareRow, compareCase, aggregate, trialCSV } from "./trial.js";
 import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan, kstStamp } from "./photo.js";
 import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, titleSummary, periodLabel } from "./lookup.js";
 
@@ -43,6 +42,8 @@ function topbar(title, back, right) {
     h("h1", {}, title),
     right ?? h("span"));
 }
+
+const closeX = () => h("a", { class: "x", href: "#/", "aria-label": "닫고 목록으로" }, "✕");
 
 // ── 계산 ──────────────────────────────────────────────
 const ctx = () => ({ rules: D.rules, householdGoods: D.householdGoods });
@@ -90,7 +91,6 @@ async function viewList() {
     h("header", { class: "hero" }, h("a", { class: "hero-set", href: "#/settings" }, "⚙ 설정"), h("h1", {}, "🔥 화재피해액 계산기"), h("p", {}, "현장 입력용 · 2026 산정매뉴얼 기준")),
     h("main", { class: "page" },
       h("button", { class: "btn primary big", onclick: newCase }, "+ 새 사건"),
-      cases.some((c) => c.trial) ? h("a", { class: "btn", href: "#/trial" }, "🧪 시범 운영 결과") : null,
       cases.length === 0 ? h("div", { class: "empty" }, h("p", {}, "저장된 사건이 없습니다."), h("button", { type: "button", class: "linkbtn", onclick: importBackup }, "백업 가져오기")) :
         caseList(cases),
       disclaimer()));
@@ -224,7 +224,7 @@ function viewCaseStep(c, key) {
   const body = key === "info" ? infoStep(c) : key === "pick" ? pickStep(c) : key === "done" ? doneStep(c, r) : catStep(c, cat);
   mount(
     h("div", { class: "stickyhead" },
-      qbar(c.name || "새 사건", i > 0 ? stepHash(c, steps[i - 1].key) : "#/", h("a", { class: "x", href: "#/", "aria-label": "목록으로" }, "✕")),
+      qbar(c.name || "새 사건", i > 0 ? stepHash(c, steps[i - 1].key) : "#/", closeX()),
       progress(i + 1, steps.length)),
     h("main", { class: "page with-nav" }, head, body, disclaimer()),
     stepNav({
@@ -325,12 +325,9 @@ function doneStep(c, r) {
       : h("p", { class: "empty" }, "입력한 피해가 없습니다. [피해대상] 단계에서 고르세요."),
     r.warnings.length ? h("section", { class: "card" }, h("h2", {}, "확인 사항"), r.warnings.map((w) => h("p", { class: "warn" }, "⚠ ", w))) : null,
     groups,
+    c.items.length ? h("a", { class: "btn big", href: `#/case/${c.id}/entry` }, "📋 국가화재정보시스템 입력용 요약표") : null,
     photoTotal(c) ? h("a", { class: "btn", href: `#/case/${c.id}/photos` }, `📷 현장사진 모아보기 (${photoTotal(c)}장)`) : null,
-    c.items.length ? h("a", { class: "btn primary big", href: `#/case/${c.id}/report` }, "📄 화재피해 조사서 (인쇄·PDF)") : null,
-    c.items.length ? h("a", { class: "btn", href: `#/case/${c.id}/trial` }, c.trial ? "🧪 국가화재정보시스템과 비교 (시범 운영 기록 있음)" : "🧪 국가화재정보시스템과 비교 (시범 운영)") : null,
-    h("div", { class: "actions two" },
-      h("button", { class: "btn", onclick: () => exportCases([c], `화재피해액-${c.name || "사건"}-${c.fireDate || today()}.json`) }, "이 사건 백업"),
-      h("button", { class: "btn danger", onclick: async () => { if (confirm("이 사건을 삭제할까요? 되돌릴 수 없습니다.")) { await store.deleteCase(c.id); go("#/"); } } }, "사건 삭제")),
+    h("button", { type: "button", class: "linkbtn casedel", onclick: () => removeCases([{ c, r }]) }, "사건 삭제"),
   ];
 }
 
@@ -694,6 +691,40 @@ function quotesField(it, f, onChange, rerender) {
 }
 
 // ── 화재피해 조사서(재산) ──────────────────────────────
+function reportOf(c, includeEmpty = false) {
+  const entries = [];
+  for (const it of c.items) { const t = tryCalc(it); if (t.ok) entries.push({ it: cleanItem(it), r: t.res }); }
+  const sum = caseResult(c);
+  return { entries, sum, rep: buildReport(c, entries, sum, D, { includeEmpty, incomplete: sum.incomplete }) };
+}
+const copySummary = async (rep) => toast((await copyText(summaryTSV(rep))) ? "요약표를 복사했습니다 (엑셀·한글 표에 붙여넣기)" : "복사하지 못했습니다");
+
+// 국가화재정보시스템 입력용 요약표 — 사무실에서 옆에 두고 옮겨 적도록 항목마다 입력값을 한 줄씩 보여 준다
+function viewEntry(c) {
+  const { entries, sum, rep } = reportOf(c);
+  const line = (k, v, cls) => h("tr", { class: cls }, h("th", {}, k), h("td", {}, v));
+  mount(
+    topbar("입력용 요약표", { hash: stepHash(c, "done"), label: "결과" }, closeX()),
+    h("main", { class: "page" },
+      h("p", { class: "hint" }, "사무실에서 국가화재정보시스템에 입력할 때 보고 옮겨 적으세요. 금액 단위는 천원입니다."),
+      sum.incomplete ? h("p", { class: "warn" }, `⚠ 입력이 끝나지 않은 항목 ${sum.incomplete}건은 빠졌습니다.`) : null,
+      entries.map(({ it }, i) => {
+        const [no, cat, name, kind, , residual, , amount] = rep.summary.rows[i];
+        return h("section", { class: "card entry" }, h("h2", {}, `${no} ${cat} · ${name}`),
+          h("table", { class: "sum" }, h("tbody", {},
+            line("산정방식", kind),
+            methodOf(it).fields.map((f) => { const v = shownValue(it, f); return v == null ? null : line(f.label, v); }),
+            it.source ? line("단가 근거", it.source) : null,
+            residual ? line("잔가율", `${residual}%`) : null,
+            line("피해액", `${amount}천원`, "strong"))));
+      }),
+      entries.length ? h("section", { class: "card entry" }, h("h2", {}, "합계"),
+        h("table", { class: "sum" }, h("tbody", {}, rep.summary.totals.map(([k, v], i, a) => line(k, `${fmt(v)}천원`, i === a.length - 1 ? "strong" : null)))))
+        : h("p", { class: "empty" }, "계산이 끝난 항목이 없습니다."),
+      entries.length ? h("button", { class: "btn big", onclick: () => copySummary(rep) }, "표로 복사 (엑셀·한글)") : null,
+      disclaimer()));
+}
+
 function viewReport(c) {
   const opts = { includeEmpty: false };
   const paper = h("article", { class: "paper" });
@@ -704,18 +735,15 @@ function viewReport(c) {
     if (paper.offsetWidth > avail) paper.style.zoom = String(avail / paper.offsetWidth);
   };
   const draw = () => {
-    const entries = [];
-    for (const it of c.items) { const t = tryCalc(it); if (t.ok) entries.push({ it: cleanItem(it), r: t.res }); }
-    const sum = caseResult(c);
-    rep = buildReport(c, entries, sum, D, { includeEmpty: opts.includeEmpty, incomplete: sum.incomplete });
+    rep = reportOf(c, opts.includeEmpty).rep;
     paper.replaceChildren(...renderReport(rep).flat(Infinity).filter(Boolean));
     fit();
   };
   mount(
-    topbar("화재피해 조사서", { hash: stepHash(c, "done"), label: "결과" }),
+    topbar("화재피해 조사서", { hash: stepHash(c, "done"), label: "결과" }, closeX()),
     h("div", { class: "report-bar no-print" },
       h("button", { class: "btn primary", onclick: () => window.print() }, "인쇄 · PDF 저장"),
-      h("button", { class: "btn", onclick: async () => toast((await copyText(summaryTSV(rep))) ? "요약표를 복사했습니다 (엑셀·한글 표에 붙여넣기)" : "복사하지 못했습니다") }, "요약표 복사"),
+      h("button", { class: "btn", onclick: () => copySummary(rep) }, "요약표 복사"),
       h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => { opts.includeEmpty = e.target.checked; draw(); } }), " 빈 서식도 넣기"),
       h("small", { class: "hint" }, "휴대폰: 인쇄 → 프린터에서 'PDF로 저장'을 고르면 PDF 파일이 됩니다.")),
     paper);
@@ -1289,7 +1317,7 @@ async function viewPhotos(c) {
       lost ? h("p", { class: "hint" }, `${lost}장은 이 기기에 없습니다. 사진은 찍은 기기에만 저장됩니다.`) : null);
   }));
   refreshStrip = () => viewPhotos(c);
-  mount(topbar("현장사진", { hash: stepHash(c, "done"), label: "결과" }),
+  mount(topbar("현장사진", { hash: stepHash(c, "done"), label: "결과" }, closeX()),
     h("main", { class: "page" },
       groups.length ? groups : h("p", { class: "empty" }, "저장된 현장사진이 없습니다."),
       h("p", { class: "hint" }, "사진은 이 기기에만 저장되고 백업 파일에는 들어가지 않습니다. 따로 보관하려면 사진을 눌러 '저장·공유'를 쓰세요.")));
@@ -1368,131 +1396,6 @@ function shopSheet(c, it, tb, patch) {
     h("p", { class: "disclaimer" }, "시가조사표에 없는 품목만 씁니다. 같은 물건(규격·성능)의 현재 판매가를 확인해 넣고, 출처를 남기세요."));
 }
 
-// ── 시범 운영 (6단계) ─────────────────────────────────
-// 같은 사건을 국가화재정보시스템 '재산피해 임시산정'으로 산정한 값을 넣어 앱 결과와 비교하고 차이 원인을 남긴다.
-const signed = (v) => (v == null ? "-" : `${v > 0 ? "+" : ""}${fmt(Math.round(v * 1000) / 1000)}`);
-const pctText = (v) => (v == null ? "-" : `${v > 0 ? "+" : ""}${(Math.round(v * 100) / 100).toLocaleString("ko-KR")}%`);
-
-function viewTrial(c) {
-  c.trial ??= { unit: "천원", nfds: {}, causes: {}, notes: {}, features: {}, status: "진행 중", startedAt: new Date().toISOString() };
-  const t = c.trial;
-  const save = () => { t.updatedAt = new Date().toISOString(); store.putCase(c); };
-  const sum = caseResult(c);
-  const app = appAmounts(sum);
-  let showAll = false;
-
-  const head = h("section", { class: "card trial-head" });
-  const drawHead = () => {
-    const cmp = compareCase(app, t);
-    head.replaceChildren(...[
-      h("strong", {}, cmp.entered ? `일치 ${cmp.matched} / 비교 ${cmp.entered}줄` : "국가화재정보시스템 결과를 넣으세요"),
-      cmp.totalDiff != null ? h("small", {}, `총 피해액 차이 ${signed(cmp.totalDiff)}천원 (${pctText(cmp.totalRate)})`) : null,
-      cmp.unexplained.length ? h("small", { class: "warn" }, `차이 원인을 고르지 않은 줄: ${cmp.unexplained.join(", ")}`) : null,
-      sum.incomplete ? h("small", { class: "warn" }, `입력이 끝나지 않은 항목 ${sum.incomplete}건은 앱 금액에서 빠져 있습니다.`) : null].filter(Boolean));
-  };
-
-  const rowEl = (r) => {
-    const badge = h("span", { class: "badge" });
-    const causeBox = h("div", { class: "causes" });
-    const update = () => {
-      const x = compareRow(app[r.key], toThousand(t.nfds[r.key], t.unit));
-      badge.className = `badge ${x.status === "일치" ? "ok" : x.status === "차이" ? "bad" : ""}`;
-      badge.textContent = x.status === "차이" ? `${signed(x.diff)}천원 (${pctText(x.rate)})` : x.status;
-      if (x.status !== "차이") return causeBox.replaceChildren();
-      const on = t.causes[r.key] ?? [];
-      causeBox.replaceChildren(
-        h("small", { class: "hint" }, "차이 원인(여러 개 가능)"),
-        h("div", { class: "chips wrap" }, CAUSES.map((k) => h("button", { type: "button", class: `chip ${on.includes(k) ? "on" : ""}`, onclick: () => {
-          const cur = t.causes[r.key] ?? [];
-          t.causes[r.key] = cur.includes(k) ? cur.filter((y) => y !== k) : [...cur, k];
-          if (!t.causes[r.key].length) delete t.causes[r.key];
-          save(); update(); drawHead();
-        } }, k))),
-        h("input", { class: "text", value: t.notes[r.key] ?? "", placeholder: "원인 메모 (예: 국가화재정보시스템은 2급 단가 적용)",
-          oninput: (e) => { if (e.target.value.trim()) t.notes[r.key] = e.target.value; else delete t.notes[r.key]; save(); } }));
-    };
-    const input = h("input", { type: "text", inputMode: "decimal", value: t.nfds[r.key] ?? "", placeholder: t.unit,
-      oninput: (e) => { const v = numOf(e.target.value); if (v == null) delete t.nfds[r.key]; else t.nfds[r.key] = v; save(); update(); drawHead(); } });
-    update();
-    return h("div", { class: `card trow ${r.summary ? "sum" : ""}` },
-      h("div", { class: "trow-head" }, h("strong", {}, r.label), badge),
-      h("div", { class: "trow-vals" },
-        h("div", { class: "appv" }, h("small", {}, "앱"), h("span", {}, `${fmt(app[r.key] ?? 0)}`), h("small", {}, "천원")),
-        h("div", { class: "inrow" }, h("small", { class: "nf" }, "국가화재정보시스템"), input, h("span", { class: "unit" }, t.unit))),
-      causeBox);
-  };
-  const rowsBox = h("div", { class: "trial-rows" });
-  const drawRows = () => rowsBox.replaceChildren(...TRIAL_ROWS
-    .filter((r) => showAll || !r.section || r.key in app || t.nfds[r.key] != null).map(rowEl));
-
-  const unitSeg = h("div", { class: "seg" }, ["천원", "원"].map((u) => h("button", { type: "button", class: t.unit === u ? "on" : "", onclick: (e) => {
-    t.unit = u; save(); unitSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.target)); drawRows(); drawHead();
-  } }, u)));
-  const check = (k, label) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!t.features[k], onchange: (e) => { t.features[k] = e.target.checked; save(); } }), ` ${label}`);
-  const statusSeg = h("div", { class: "seg" }, ["진행 중", "비교 완료"].map((s) => h("button", { type: "button", class: t.status === s ? "on" : "", onclick: (e) => {
-    t.status = s; if (s === "비교 완료") t.completedAt = new Date().toISOString(); save();
-    statusSeg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b === e.target));
-  } }, s)));
-
-  drawHead(); drawRows();
-  mount(
-    topbar("시범 운영 비교", { hash: `#/case/${c.id}`, label: "사건" }),
-    h("main", { class: "page" },
-      h("p", { class: "hint" }, `${c.name || "(대상명 없음)"} — 같은 사건을 국가화재정보시스템 '재산피해 임시산정'으로 산정한 서식별 피해액을 옮겨 적으면 앱 결과와 비교합니다. 반올림 차이(±1천원)는 일치로 봅니다.`),
-      head,
-      field("국가화재정보시스템 금액 단위", unitSeg),
-      rowsBox,
-      h("button", { class: "btn small", onclick: (e) => { showAll = !showAll; e.target.textContent = showAll ? "앱에 없는 서식 숨기기" : "모든 서식 보기(앱에 없는 서식 포함)"; drawRows(); } }, "모든 서식 보기(앱에 없는 서식 포함)"),
-      h("section", { class: "card" }, h("h2", {}, "현장 사용 기록"),
-        field("현장 입력 소요", h("div", { class: "inrow" }, h("input", { type: "text", inputMode: "numeric", value: t.minutes ?? "", oninput: (e) => { t.minutes = numOf(e.target.value, true); save(); } }), h("span", { class: "unit" }, "분")),
-          h("small", { class: "hint" }, "앱에 사건을 입력하는 데 걸린 시간(주소 조회·사진 촬영 포함)")),
-        check("address", "주소 조회(건축물대장·실거래가)를 썼음"),
-        field("의견·개선점", h("textarea", { rows: 3, value: t.opinion ?? "", placeholder: "불편했던 점, 국가화재정보시스템과 다른 판단, 추가할 기능 등", oninput: (e) => { t.opinion = e.target.value; save(); } })),
-        field("상태", statusSeg)),
-      h("div", { class: "actions two" },
-        h("a", { class: "btn", href: `#/case/${c.id}/report` }, "📄 앱 조사서"),
-        h("a", { class: "btn", href: "#/trial" }, "🧪 전체 결과")),
-      disclaimer()));
-}
-
-async function viewTrialAll() {
-  const cases = await store.allCases();
-  const list = cases.filter((c) => c.trial).map((c) => ({ id: c.id, name: c.name, address: c.address, fireDate: c.fireDate, trial: c.trial, cmp: compareCase(appAmounts(caseResult(c)), c.trial) }));
-  const ag = aggregate(list);
-  const names = h("input", { type: "checkbox" });
-  const pct = (v) => (v == null ? "-" : `${(Math.round(v * 100) / 100).toLocaleString("ko-KR")}%`);
-  const stat = (k, v) => h("div", { class: "stat" }, h("small", {}, k), h("strong", {}, v));
-  const maxCause = ag.causes[0]?.[1] ?? 1;
-  mount(
-    topbar("시범 운영 결과", { hash: "#/", label: "목록" }),
-    h("main", { class: "page" },
-      !list.length ? h("p", { class: "empty" }, "아직 비교한 사건이 없습니다. 사건 화면의 '🧪 국가화재정보시스템과 비교'에서 시작하세요.") : [
-        h("section", { class: "card" }, h("h2", {}, "요약"),
-          h("div", { class: "stats" },
-            stat("비교한 사건", `${ag.compared} / ${ag.cases}건`),
-            stat("총 피해액 일치(±1천원)", `${ag.totalMatched} / ${ag.compared}건`),
-            stat("서식 줄 일치", `${ag.matched} / ${ag.rows}줄`),
-            stat("총액 차이율 평균(절대값)", pct(ag.meanAbsTotalRate)),
-            stat("총액 차이율 최대", pct(ag.maxAbsTotalRate)),
-            stat("원인 미기재", `${ag.unexplained}줄`),
-            stat("평균 입력 소요", ag.avgMinutes == null ? "-" : `${Math.round(ag.avgMinutes * 10) / 10}분 (${ag.minutesN}건)`),
-            stat("주소 조회 사용", `${ag.usedAddress}건`))),
-        h("section", { class: "card" }, h("h2", {}, "차이 원인"),
-          ag.causes.length ? h("ul", { class: "bars" }, ag.causes.map(([k, v]) => h("li", {}, h("span", {}, k), h("span", { class: "bar", style: `width:${Math.max(6, (v / maxCause) * 100)}%` }), h("strong", {}, `${v}`))))
-            : h("p", { class: "hint" }, "아직 고른 원인이 없습니다.")),
-        h("ul", { class: "list" }, list.map((x) => h("li", {}, h("a", { href: `#/case/${x.id}/trial`, class: "row" },
-          h("div", { class: "grow" }, h("strong", {}, x.name || "(대상명 없음)"),
-            h("small", {}, `${x.trial.status ?? "진행 중"} · 일치 ${x.cmp.matched}/${x.cmp.entered}줄${x.cmp.unexplained.length ? ` · 원인 미기재 ${x.cmp.unexplained.length}` : ""}`)),
-          h("div", { class: "amt" }, x.cmp.totalDiff == null ? h("span", { class: "badge" }, "총액 미입력")
-            : h("span", { class: `badge ${Math.abs(x.cmp.totalDiff) <= 1 ? "ok" : "bad"}` }, Math.abs(x.cmp.totalDiff) <= 1 ? "총액 일치" : `${signed(x.cmp.totalDiff)}천원`)))))),
-        h("section", { class: "card" }, h("h2", {}, "결과표 내보내기"),
-          h("p", { class: "hint" }, "서식 줄마다 앱·국가화재정보시스템 금액, 차이, 원인, 의견을 CSV(엑셀)로 저장합니다. 기본은 대상명·주소 대신 '사건 01'로 적습니다."),
-          h("label", { class: "check" }, names, " 대상명·주소 포함(내부 보관용)"),
-          h("button", { class: "btn primary", onclick: () => saveFile(new Blob([trialCSV(list, { includeNames: names.checked })], { type: "text/csv" }), `시범운영-결과-${today()}.csv`, "text/csv") }, "결과표 저장(CSV)")),
-      ],
-      disclaimer()));
-}
-
 // ── 설정 ──────────────────────────────────────────────
 // 설정 화면의 백업 칸 — 모든 사건 내보내기·가져오기
 const LAST_BACKUP = "fd.lastBackup";
@@ -1553,7 +1456,6 @@ async function route() {
   $app.classList.remove("wide");
   if (!p.length) return viewList();
   if (p[0] === "settings") return viewSettings();
-  if (p[0] === "trial") return viewTrialAll();
   if (p[0] === "case") {
     const c = await store.getCase(p[1]);
     if (!c) return go("#/");
@@ -1562,7 +1464,7 @@ async function route() {
     if (p[2] === "summary") return location.replace(stepHash(c, "done"));
     if (p[2] === "report") return viewReport(c);
     if (p[2] === "photos") return viewPhotos(c);
-    if (p[2] === "trial") return viewTrial(c);
+    if (p[2] === "entry") return viewEntry(c);
     return location.replace(stepHash(c, c.items.length ? "done" : "info"));
   }
   go("#/");
