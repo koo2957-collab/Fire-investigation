@@ -4,7 +4,7 @@ import { CATEGORIES, CAT, methodOf, fieldLabel } from "./forms.js";
 import { buildReport, summaryTSV } from "./report.js";
 import { table, loadCore, flattenFacility, norm } from "./data.js";
 import * as store from "./store.js";
-import { relay, relaySettings, saveRelaySettings } from "./api.js";
+import { relay, relaySettings, connectRelay } from "./api.js";
 import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan, kstStamp } from "./photo.js";
 import { VEHICLE_SOURCES, VEHICLE_LINKS, flattenVehicles, searchVehicles, standardPrice, yearOf, priceLooksOff, isTaxPrice, TAX_NOTE } from "./vehicle.js";
 import { markDraft, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, normalRate, unknownYear, usedPrice, goodCondition, specialOrder } from "./flow.js";
@@ -1692,14 +1692,16 @@ function relayCard() {
     const tok = h("input", { value: cur.token, placeholder: "중계 서버에 정한 접근코드", type: "password", autocomplete: "off" });
     const out = h("div", { role: "status" }, error ? h("p", { class: "need" }, error) : null);
     const btn = h("button", { type: "button", class: "btn primary big", onclick: async () => {
-      out.replaceChildren(); btn.disabled = true; btn.textContent = "연결 중…";
+      out.replaceChildren(); btn.disabled = true; btn.textContent = "연결 확인 중…";
       try {
-        saveRelaySettings({ url: url.value, token: tok.value });
-        const d = await relay("/health");
-        connected(d); toast("✅ 중계 서버에 연결됐습니다");
-      } catch (e) { out.replaceChildren(h("p", { class: "need" }, e.message)); btn.disabled = false; btn.textContent = "연결하기"; }
-    } }, "연결하기");
-    draw(h("p", { class: "hint" }, "건축물대장·실거래가는 중계 서버를 거쳐 조회합니다. 공공 API 인증키는 중계 서버에만 두고 이 앱에는 넣지 않습니다."),
+        connected(await connectRelay({ url: url.value, token: tok.value })); toast("✅ 연결을 확인하고 저장했습니다");
+      } catch (e) {
+        out.replaceChildren(h("div", { class: "relay-state bad" }, h("span", { class: "ico" }, "⚠️"), h("div", { class: "grow" },
+          h("strong", {}, "연결되지 않아 저장하지 않았습니다"), h("small", {}, e.message), cur.url ? h("small", {}, "전에 저장한 설정은 그대로 있습니다.") : null)));
+        btn.disabled = false; btn.textContent = "저장";
+      }
+    } }, "저장");
+    draw(h("p", { class: "hint" }, "건축물대장·실거래가는 중계 서버를 거쳐 조회합니다. 공공 API 인증키는 중계 서버에만 두고 이 앱에는 넣지 않습니다. [저장]을 누르면 연결을 먼저 확인하고, 연결될 때만 저장합니다."),
       field("중계 서버 주소", url), field("접근코드", tok), out, btn);
   };
   if (!relaySettings().url) form();

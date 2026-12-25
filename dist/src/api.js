@@ -4,12 +4,21 @@
 const K = { url: "fd.relayUrl", token: "fd.relayToken" };
 
 export const relaySettings = () => ({ url: localStorage.getItem(K.url) ?? "", token: localStorage.getItem(K.token) ?? "" });
-export function saveRelaySettings({ url, token }) {
+function cleanSettings({ url, token }) {
   const u = String(url ?? "").trim().replace(/\/+$/, "").replace(/\/health$/, "");
   if (u && !(/^https:\/\/[^\s]+$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(u)))
     throw new Error("중계 서버 주소는 https:// 로 시작해야 합니다(PC 시험용 http://localhost 만 예외)");
-  localStorage.setItem(K.url, u);
-  localStorage.setItem(K.token, String(token ?? "").trim());
+  return { url: u, token: String(token ?? "").trim() };
+}
+// 넣은 값으로 먼저 연결해 보고, 되면 그때 저장한다. 안 되면 까닭을 던지고 전에 저장한 설정은 그대로 둔다
+export async function connectRelay(input) {
+  const s = cleanSettings(input);
+  if (!s.url) throw new Error("중계 서버 주소를 넣으세요");
+  const d = await relay("/health", {}, { timeout: 15000, settings: s });
+  if (!d.keys) throw new Error("중계 서버가 아닌 주소입니다. 중계 서버 주소를 다시 확인하세요");
+  localStorage.setItem(K.url, s.url);
+  localStorage.setItem(K.token, s.token);
+  return d;
 }
 
 // ── 연결 실패 원인 나누기 ──
@@ -29,8 +38,8 @@ async function canReach(url) {
   try { await fetch(url + "/health", { mode: "no-cors", cache: "no-store", signal: ac.signal }); return true; } catch { return false; } finally { clearTimeout(t); }
 }
 
-export async function relay(path, params = {}, { timeout = 30000 } = {}) {
-  const { url, token } = relaySettings();
+export async function relay(path, params = {}, { timeout = 30000, settings = relaySettings() } = {}) {
+  const { url, token } = settings;
   if (!url) throw new Error("설정에서 중계 서버 주소를 먼저 넣으세요");
   if (new URL(url).origin === location.origin) throw new Error("중계 서버 칸에 앱 주소가 들어 있습니다. 중계 서버 주소로 바꾸세요");
   if (badToken(token)) throw new Error("접근코드에 한글이나 빈칸 같은 쓸 수 없는 글자가 있습니다. 영문 자판으로 다시 넣으세요");

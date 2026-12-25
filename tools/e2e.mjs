@@ -46,7 +46,8 @@ async function connect() {
     if (m.method === "Page.fileChooserOpened") chooser = m.params;
     if (m.method === "Runtime.exceptionThrown") problems.push(`예외: ${m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text}`);
     if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") problems.push(`console.error: ${m.params.args.map((a) => a.value ?? a.description).join(" ")}`);
-    if (m.method === "Log.entryAdded" && m.params.entry.level === "error") problems.push(`log: ${m.params.entry.text} ${m.params.entry.url ?? ""}`);
+    // 8799: 일부러 넣어 보는 틀린 중계 서버 주소 — 연결 실패가 정상
+    if (m.method === "Log.entryAdded" && m.params.entry.level === "error" && !m.params.entry.url?.startsWith("http://localhost:8799/")) problems.push(`log: ${m.params.entry.text} ${m.params.entry.url ?? ""}`);
   });
 }
 const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
@@ -295,11 +296,15 @@ try {
   await shot("12b-list-deleted");
 
   // ── 4단계 주소 연동 (모의 중계 서버) ──
-  await ev(`location.hash = "#/settings"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("연결하기"); await T.sleep(800); window.V = [document.querySelector(".toast:last-of-type")?.innerText, !!T.field("접근코드")];`);
+  await ev(`location.hash = "#/settings"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8799"); await T.click("저장"); await T.sleep(1500); window.V0 = [document.querySelector(".relay-state.bad")?.innerText.replace(/\\s+/g, " "), localStorage.getItem("fd.relayUrl"), T.field("중계 서버 주소").querySelector("input").value];`);
+  await shot("13a-relay-fail");
+  await ev(`await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("저장"); await T.sleep(800); window.V = [document.querySelector(".toast:last-of-type")?.innerText, !!T.field("접근코드")];`);
   r = await ev(`return document.querySelector("main").innerText;`);
   const conn = await ev(`location.hash = "#/"; await T.sleep(400); location.hash = "#/settings"; await T.sleep(900); V.push(document.querySelector(".relay-state.ok") ? "다시 열어도 연결됨" : "안 보임", !!T.field("접근코드"));
     await T.click("설정 변경"); V.push(T.field("중계 서버 주소").querySelector("input").value); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); return V.join(" | ");`);
-  expect("설정: 연결되면 알림·입력칸 접힘, 다시 열어도 연결됨, 설정 변경으로 펼침", conn === "✅ 중계 서버에 연결됐습니다 | false | 다시 열어도 연결됨 | false | http://localhost:8787", conn);
+  expect("설정: 연결되면 알림·입력칸 접힘, 다시 열어도 연결됨, 설정 변경으로 펼침", conn === "✅ 연결을 확인하고 저장했습니다 | false | 다시 열어도 연결됨 | false | http://localhost:8787", conn);
+  const bad = await ev(`location.hash = "#/settings"; await T.sleep(900); await T.click("설정 변경"); await T.type("중계 서버 주소", "http://localhost:8799"); await T.click("저장"); await T.sleep(1500); V0.push(document.querySelector(".relay-state.bad")?.innerText.includes("그대로 있습니다"), localStorage.getItem("fd.relayUrl")); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); V0.push(!!document.querySelector(".relay-state.ok")); return V0;`);
+  expect("설정: 연결이 안 되면 경고하고 저장하지 않음, 전 설정 유지", bad[0]?.includes("연결되지 않아 저장하지 않았습니다") && !bad[1] && bad[2] === "http://localhost:8799" && bad[3] === true && bad[4] === "http://localhost:8787" && bad[5] === true, JSON.stringify(bad));
   expect("설정: 중계 서버 연결 확인(모의 자료 표시)", r.includes("연결됨") && r.includes("모의 자료"), r.slice(0, 300));
   await shot("13-settings");
   await ev(`location.hash = "#/"; await T.sleep(400); await T.click("새 사건"); await T.sleep(400); await T.type("대상명", "주소 연동 시험");
