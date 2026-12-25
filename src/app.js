@@ -424,7 +424,7 @@ function itemQuestions(it) {
     { key: "what", label: "무엇", title: cat.id === "vehicle" ? "사진과 설명을 남기세요" : `어떤 ${cat.name} 피해인가요?`, hint: cat.id === "vehicle" ? "비워 두면 다음에 고르는 차 이름이 들어갑니다." : CAT_HELP[cat.id] },
     ...(cat.methods.length > 1 ? [{ key: "method", label: "산정방식", title: "어떻게 계산할까요?", hint: "잘 모르겠으면 '추천'을 고르세요." }] : []),
     ...(car ? [{ key: "car", label: "차량·연식", title: "어떤 차인가요?" }] : []),
-    ...m.fields.filter((f) => !AUTO_TEXT.has(f.k) && !(car && CAR_TEXT.has(f.k))).map((f) => ({ key: f.k, label: f.label, title: car && f.k === "price" ? "금액을 확인하세요" : questionOf(f), hint: f.type === "loss" ? null : f.hint, field: f })),
+    ...m.fields.filter((f) => !AUTO_TEXT.has(f.k) && !(car && CAR_TEXT.has(f.k))).map((f) => ({ key: f.k, label: f.label, title: car && f.k === "price" ? "차량 가격을 입력하세요" : questionOf(f), hint: f.type === "loss" ? null : f.hint, field: f })),
     { key: "check", label: "확인", title: "입력한 내용을 확인하세요" },
   ];
 }
@@ -730,7 +730,7 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
       const under = h("div", { class: "vbox" });
       const draw = () => under.replaceChildren(...vehicleBox(c, it, patch, !!only), it.price != null && !isTaxPrice(it) ? priceSourceBox(it, onChange, draw) : "");
       input.addEventListener("input", draw); draw();
-      return field(f.label, h("div", { class: "inrow" }, input, h("span", { class: "unit" }, f.unit)), [f.hint ? h("small", { class: "hint" }, f.hint) : null, under]);
+      return field(f.label, h("div", { class: "inrow" }, input, h("span", { class: "unit" }, f.unit)), [f.hint && !only ? h("small", { class: "hint" }, f.hint) : null, under]);
     }
     return field(f.label, h("div", { class: "inrow" }, input, f.unit ? h("span", { class: "unit" }, f.unit) : null),
       [hint, f.hint ? h("small", { class: "hint" }, f.hint) : null, srcEl, btns,
@@ -742,18 +742,14 @@ const autoHint = (it, k) => (isAuto(it, k) ? h("small", { class: "src auto" }, `
 // 재구입비 칸(근거 종류·조회일을 적는 칸)
 const isPriceField = (it, f) => /재구입/.test(f.label) && (f.k === "price" || (f.k === "replacementCost" && it.method === "repair"));
 
-// 자동차 시세: 공식 조회 사이트로 가는 단추 + 연식별 참고 금액(시가표준액)
-// 금액 칸 아래: 지금 금액이 무엇인지 + 실제 시세 확인. 단계별 화면이면(steps) 차 고르기는 앞 질문으로 간다
+// 자동차 금액 칸 아래: 보험개발원에서 조회해 넣으라는 안내와 바로가기. 단계별 화면이면(steps) 차 고르기는 앞 질문에 있다
 function vehicleBox(c, it, patch, steps) {
-  const v = it.vref, tax = isTaxPrice(it);
-  const pick = steps ? h("a", { class: `btn${v ? " small" : " primary"}`, href: itemHash(c, it, "car") }, v ? "차 다시 고르기" : "🚗 차를 골라 금액 채우기")
-    : h("button", { type: "button", class: `btn${v ? " small" : " primary"}`, onclick: () => { let close; close = sheetWin({ title: "차 고르기", full: true }, carPicker(c, it, (p) => { close(); patch(p); })); } }, v ? "차 다시 고르기" : "🚗 차를 골라 금액 채우기");
   return [
-    v ? h("div", { class: `card note${tax ? " tax" : ""}` }, h("strong", {}, tax ? "세금 기준 금액입니다. 실제 시세를 알면 고치세요." : `참고: 세금 기준 금액 ${fmt(v.amount)}천원`), h("small", {}, v.text)) : null,
-    v && !tax && priceLooksOff(it.price, v.amount) ? h("p", { class: "warn" }, "⚠ 넣은 시세가 세금 기준 금액과 크게 다릅니다. 천원 단위가 맞는지 확인하세요.") : null,
-    pick,
-    h("small", { class: "hint" }, "실제 시세 확인하기 (새 창)"),
-    h("div", { class: "actions two" }, VEHICLE_LINKS.map((l) => h("a", { class: "btn small", href: l.url, target: "_blank", rel: "noopener noreferrer" }, `${l.name} ↗`))),
+    isTaxPrice(it) ? h("p", { class: "warn" }, "⚠ 예전에 자동으로 넣은 세금 기준 금액입니다. 조회한 가격으로 고치세요.") : null, // 예전 판에서 저장한 사건
+    !isTaxPrice(it) && priceLooksOff(it.price, it.refPrice) ? h("p", { class: "warn" }, "⚠ 금액이 보통보다 많이 크거나 작습니다. 천원 단위가 맞는지 확인하세요.") : null,
+    h("div", { class: "card note" }, h("strong", {}, "보험개발원에서 가격을 조회해서 입력하세요."),
+      h("div", { class: "actions two" }, VEHICLE_LINKS.map((l) => h("a", { class: "btn", href: l.url, target: "_blank", rel: "noopener noreferrer" }, `${l.name} ↗`)))),
+    steps ? null : h("button", { type: "button", class: "btn small", onclick: () => { let close; close = sheetWin({ title: "차 고르기", full: true }, carPicker(c, it, (p) => { close(); patch(p); })); } }, "🚗 차 고르기"),
   ].filter(Boolean);
 }
 
@@ -772,20 +768,16 @@ let vehicleList; // 10만 행이라 한 번만 편다
 function carPicker(c, it, onPick) {
   const box = h("div", { class: "vsheet" }, h("p", { class: "hint" }, "차량 자료를 여는 중…"));
   const atYear = yearOf(c.fireDate) ?? yearOf(today());
-  const st = { q: "", maker: null, business: false, search: "", type: null };
+  const st = { q: "", maker: null, search: "", type: null };
   let d;
   const show = (...kids) => { box.replaceChildren(...kids.flat().filter(Boolean)); };
   const back = (label, fn) => h("button", { type: "button", class: "btn small backcat", onclick: fn }, `‹ ${label}`);
-  const useSeg = (redraw) => h("div", { class: "seg" }, [[false, "자가용"], [true, "영업용(택시 등)"]].map(([v, t]) => h("button", { type: "button", class: st.business === v ? "on" : "", onclick: () => { st.business = v; redraw(); } }, t)));
-  const priced = (car, year) => standardPrice(d, car, { year, atYear, business: st.business });
-  // 차를 정했다: 이름·연식·금액을 한 번에. 직접 넣은 금액이 있으면 바꿀지 묻는다
-  const take = (car, name, year, how) => {
-    const r = car.base != null ? priced(car, year) : null;
-    const p = { spec: name, year: String(year), label: !it.label || it.label === it.vref?.label ? name : it.label, vref: undefined };
-    const own = it.price != null && !isTaxPrice(it);
-    const keep = own && !(r && confirm(`직접 넣은 금액 ${fmt(it.price)}천원을 세금 기준 금액 ${fmt(r.amount)}천원으로 바꿀까요?`));
-    if (r) p.vref = { amount: r.amount, label: p.label === name ? name : undefined, text: `${name}, ${year}년식${st.business && car.type !== "이륜" ? "(영업용)" : ""}: ${how} ${fmt(car.base)}천원 × 잔가율 ${fmt(Math.round(r.rate * 1000) / 10)}% (${r.age ? `${r.age}년 경과` : "1년 미만"}, ${d.year}년 표)` };
-    if (!keep) { p.price = r?.amount; p.priceSourceType = undefined; p.priceDate = undefined; }
+  // 차를 정했다: 이름·연식만 넣고 금액은 조사자가 조회해 넣는다. refPrice는 단위 실수(만원·원)를 알리는 데만 쓴다
+  const take = (car, name, year) => {
+    const p = { spec: name, year: String(year), label: !it.label || it.label === it.spec || it.label === it.vref?.label ? name : it.label, vref: undefined,
+      refPrice: car.base != null ? standardPrice(d, car, { year, atYear })?.amount : undefined };
+    const changed = name !== it.spec || p.year !== String(it.year);
+    if (isTaxPrice(it) || (it.price != null && changed && confirm(`차를 바꿨습니다. 넣어 둔 금액 ${fmt(it.price)}천원을 지울까요?`))) Object.assign(p, { price: undefined, priceSourceType: undefined, priceDate: undefined });
     onPick(p);
   };
   const cars = () => {
@@ -805,10 +797,8 @@ function carPicker(c, it, onPick) {
     h("p", { class: "hint" }, "자동차등록증의 '최초등록일'이나 '연식'을 보세요."));
   const gens = (m, y) => {
     const list = modelsOf(vehicleList, m, y);
-    show(back("연식 다시 고르기", () => years(m)), h("strong", {}, `${m.name} · ${y}년식`), h("p", { class: "lbl" }, "어떤 모델인가요?"), useSeg(() => gens(m, y)),
-      h("div", { class: "opts" }, list.map((g) => { const r = g.base != null ? priced(g, y) : null;
-        return h("button", { type: "button", class: "opt", onclick: () => take(g, g.name, y, "새 차 중간 가격") }, h("strong", {}, g.name), h("small", {}, `${g.span.replace("~", "년~")}${g.span.endsWith("~") ? "" : "년"} 판매 · ${r ? `세금 기준 ${fmt(r.amount)}천원` : "신형이라 금액 자료 없음 — 시세를 직접 넣으세요"}`)); })),
-      h("p", { class: "hint" }, "등급을 몰라도 됩니다. 그 모델의 중간 가격으로 계산합니다."),
+    show(back("연식 다시 고르기", () => years(m)), h("strong", {}, `${m.name} · ${y}년식`), h("p", { class: "lbl" }, "어떤 모델인가요?"),
+      h("div", { class: "opts" }, list.map((g) => h("button", { type: "button", class: "opt", onclick: () => take(g, g.name, y) }, h("strong", {}, g.name), h("small", {}, `${g.span.replace("~", "년~")}${g.span.endsWith("~") ? "" : "년"} 판매`)))),
       h("button", { type: "button", class: "btn", onclick: () => { st.search = m.name.replace(/ |\(.*|·.*/g, ""); search(y, () => gens(m, y)); } }, "세부 등급 고르기"));
   };
   const full = (x) => [x.maker, x.name, x.code ? `(형식 ${x.code})` : ""].filter(Boolean).join(" ");
@@ -816,7 +806,7 @@ function carPicker(c, it, onPick) {
     const out = h("div");
     const draw = () => { const hits = searchVehicles(vehicleList, st.search, st.type);
       out.replaceChildren(h("small", { class: "hint" }, st.search.trim().length < 2 ? "두 글자 이상 넣으세요." : `${fmt(hits.length)}건${hits.length > 50 ? " 중 50건 표시 — 등급·배기량을 더 넣으세요" : ""}`),
-        h("ul", { class: "list pick" }, hits.slice(0, 50).map((x) => pickRow(x.name || x.code, `${x.type} · ${x.maker}${x.code && x.name ? ` · 형식 ${x.code}` : ""} · 새 차 기준 ${fmt(x.base)}천원`, () => detail(x, y ?? yearOf(x.name), () => search(y, prev)))))); };
+        h("ul", { class: "list pick" }, hits.slice(0, 50).map((x) => pickRow(x.name || x.code, `${x.type} · ${x.maker}${x.code && x.name ? ` · 형식 ${x.code}` : ""}`, () => detail(x, y ?? yearOf(x.name), () => search(y, prev)))))); };
     show(back("뒤로", prev), h("input", { type: "search", class: "search", value: st.search, placeholder: "예: 벤츠 E220 · 쏘나타 2.0 프리미엄 · 형식 번호", "aria-label": "차량 찾기", oninput: (e) => { st.search = e.target.value; draw(); } }),
       h("div", { class: "seg wrap" }, [null, "승용", "승합", "화물", "이륜"].map((t) => h("button", { type: "button", class: st.type === t ? "on" : "", onclick: () => { st.type = t; search(y, prev); } }, t ?? "전체"))),
       h("p", { class: "hint" }, "자동차등록증의 '형식'을 넣으면 가장 정확합니다."), out);
@@ -825,13 +815,12 @@ function carPicker(c, it, onPick) {
   const detail = (x, y, prev) => {
     let year = y;
     const out = h("div");
-    const draw = () => { const r = priced(x, year);
-      out.replaceChildren(...(r ? [h("div", { class: "card note" }, h("small", {}, "세금 기준 금액"), h("div", { class: "big-amt" }, fmt(r.amount), h("span", {}, "천원")), h("small", {}, `기준가격 ${fmt(x.base)}천원 × 잔가율 ${fmt(Math.round(r.rate * 1000) / 10)}% (${r.age ? `${r.age}년 경과` : "1년 미만"})`)),
-        h("button", { type: "button", class: "btn primary big", onclick: () => take(x, full(x), year, "기준가격") }, "이 차로 넣기")]
-        : [h("p", { class: "hint" }, year > atYear ? "연식이 화재 연도보다 늦습니다." : "연식 네 자리를 넣으세요. 예: 2020")])); };
+    const draw = () => out.replaceChildren(year >= 1950 && year <= atYear
+      ? h("button", { type: "button", class: "btn primary big", onclick: () => take(x, full(x), year) }, "이 차로 넣기")
+      : h("p", { class: "hint" }, year > atYear ? "연식이 화재 연도보다 늦습니다." : "연식 네 자리를 넣으세요. 예: 2020"));
     show(back("뒤로", prev), h("strong", {}, full(x)),
       field("연식", h("input", { type: "text", inputMode: "numeric", value: year ?? "", placeholder: "예: 2020", oninput: (e) => { year = yearOf(e.target.value); draw(); } })),
-      x.type === "이륜" ? null : field("용도", useSeg(() => detail(x, year, prev))), out);
+      out);
     draw();
   };
   table("vehiclePrice").then((t) => { d = t; vehicleList ??= flattenVehicles(t); cars(); }, (e) => show(h("p", { class: "need" }, e.message)));
@@ -880,11 +869,11 @@ function quotesField(it, f, onChange, rerender) {
 }
 
 // ── 화재피해 조사서(재산) ──────────────────────────────
-function reportOf(c, includeEmpty = false) {
+function reportOf(c) {
   const entries = [];
   for (const it of c.items) { const t = tryCalc(it); if (t.ok) entries.push({ it: cleanItem(it), r: t.res }); }
   const sum = caseResult(c);
-  return { entries, sum, rep: buildReport(c, entries, sum, D, { includeEmpty, incomplete: sum.incomplete }) };
+  return { entries, sum, rep: buildReport(c, entries, sum, D, { incomplete: sum.incomplete }) };
 }
 const copySummary = async (rep) => toast((await copyText(summaryTSV(rep))) ? "요약표를 복사했습니다 (엑셀·한글 표에 붙여넣기)" : "복사하지 못했습니다");
 
@@ -917,25 +906,20 @@ function viewEntry(c) {
 }
 
 function viewReport(c) {
-  const opts = { includeEmpty: false };
   const paper = h("article", { class: "paper" });
-  let rep;
   const fit = () => {
     paper.style.zoom = "";
     const avail = document.documentElement.clientWidth - 16;
     if (paper.offsetWidth > avail) paper.style.zoom = String(avail / paper.offsetWidth);
   };
   const draw = () => {
-    rep = reportOf(c, opts.includeEmpty).rep;
-    paper.replaceChildren(...renderReport(rep).flat(Infinity).filter(Boolean));
+    paper.replaceChildren(...renderReport(reportOf(c).rep).flat(Infinity).filter(Boolean));
     fit();
   };
   mount(
     topbar("화재피해 조사서", { hash: stepHash(c, "done"), label: "결과" }, closeX()),
     h("div", { class: "report-bar no-print" },
       h("button", { class: "btn primary", onclick: () => window.print() }, "인쇄 · PDF 저장"),
-      h("button", { class: "btn", onclick: () => copySummary(rep) }, "요약표 복사"),
-      h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => { opts.includeEmpty = e.target.checked; draw(); } }), " 빈 서식도 넣기"),
       h("small", { class: "hint" }, "휴대폰: 인쇄 → 프린터에서 'PDF로 저장'을 고르면 PDF 파일이 됩니다.")),
     paper);
   $app.classList.add("wide");
