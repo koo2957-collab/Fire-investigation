@@ -4,7 +4,7 @@
 import { kstStamp } from "./photo.js";
 import { FINAL_RESIDUAL, roundHalfUp } from "./engine.js";
 import { CAT, methodOf } from "./forms.js";
-import { titleSummary } from "./lookup.js";
+import { titleSummary, autoNotes } from "./lookup.js";
 
 // 숫자 표기: 천 단위 쉼표, 소수는 둘째 자리까지
 export const n = (v, digits) => {
@@ -175,7 +175,7 @@ export function explain(it, r, D) {
   const q = Array.isArray(it.quotes) ? it.quotes.filter((x) => x != null) : [];
   if (q.length) lines.push(`수리비 견적 ${q.length}건(${q.map((x) => n(x)).join(", ")}천원) 평균 ${n(repairBase(it), 2)}천원`);
   if (it.elapsedNote) lines.push(`경과연수 ${n(it.elapsed)}년: ${it.elapsedNote}`);
-  for (const x of it.refNotes ?? []) lines.push(`근거: ${x}`);
+  for (const x of [...(it.refNotes ?? []), ...autoNotes(it)]) lines.push(`근거: ${x}`);
 
   // 잔가율
   if (it.residualRateOverride != null) {

@@ -84,7 +84,9 @@ export function approvalDate(s) {
 export function elapsedFromApproval(useAprDay, fireDate) {
   const from = approvalDate(useAprDay);
   if (!from || !fireDate) return null;
-  return { elapsed: elapsedYears(from, fireDate), note: `건축물대장 사용승인일 ${from} ~ 화재일 ${fireDate}` };
+  let elapsed;
+  try { elapsed = elapsedYears(from, fireDate); } catch { return null; } // 화재일이 사용승인일보다 앞섬
+  return { elapsed, note: `건축물대장 사용승인일 ${from} ~ 화재일 ${fireDate}` };
 }
 
 // 가재도구 주택종류(표3-11) — 건축물대장 기타용도로 추정
@@ -149,3 +151,51 @@ export const periodLabel = (months) => {
   const f = (m) => `${m.slice(0, 4)}.${m.slice(4)}`;
   return s.length > 1 ? `${f(s[0])}~${f(s[s.length - 1])}` : f(s[0] ?? "");
 };
+
+// ── 주소 조회값 자동 입력 ──
+// 항목(item)에 넣을 수 있는 값: { 칸: { v 값, why 화면 설명, note 조사서 근거 } }
+export const siteTitle = (site) => site?.titles?.[site.titleIdx ?? 0] ?? null;
+export function sitePrefill(site, item, fireDate, { label = false } = {}) {
+  const out = {};
+  const t = siteTitle(site);
+  const byAge = (item.category === "building" && item.method === "standard") || (item.category === "facility" && ["simple", "actual"].includes(item.method));
+  if (t && byAge) {
+    const e = elapsedFromApproval(t.useAprDay, fireDate);
+    if (e) out.elapsed = { v: e.elapsed, why: e.note, elapsedNote: e.note, note: `건축물대장 ${titleSummary(t)}` };
+  }
+  if (label && t?.dongNm && item.category === "building") out.label = { v: t.dongNm };
+  if (site && item.category === "householdGoods" && item.method === "simple") {
+    const type = t ? houseTypeOf(t) : "otherHouse";
+    if (type !== "otherHouse") out.houseType = { v: type, why: "건축물대장 용도" }; // 용도로 알 수 없으면 묻는다
+    const u = site.unit, p = site.price;
+    if (u?.area) {
+      const why = `건축물대장 전유면적(${[u.dongNm, u.hoNm].filter(Boolean).join(" ")})`;
+      out.areaM2 = { v: u.area, why, note: `주택면적 ${fmtN(u.area)}㎡: ${why}` };
+    }
+    if (p) {
+      const why = `${p.source}, ${p.scope} ${p.n}건 평균(${p.period})`;
+      out.priceManwon = { v: p.priceManwon, why, note: `주택가격 ㎡당 ${fmtN(p.priceManwon)}만원: ${why}` };
+    }
+  }
+  return out;
+}
+// 이 칸의 값이 자동으로 넣은 그대로인가(직접 고쳤으면 아님)
+export const isAuto = (item, k) => !!item.auto?.[k] && item[k] === item.auto[k].v && (k !== "elapsed" || item.elapsedNote === item.auto[k].elapsedNote);
+// 빈 칸과 '자동으로 넣은 그대로인 칸'만 새 조회값으로 맞춘다. 직접 적은 값은 건드리지 않는다.
+export function syncPrefill(item, site, fireDate, opt) {
+  const want = sitePrefill(site, item, fireDate, opt);
+  const auto = { ...item.auto };
+  for (const k of new Set([...Object.keys(want), ...Object.keys(auto)])) {
+    const mine = isAuto(item, k), empty = item[k] == null || item[k] === "";
+    if (want[k] && (mine || empty)) {
+      item[k] = want[k].v; auto[k] = want[k];
+      if (k === "elapsed") item.elapsedNote = want[k].elapsedNote;
+    } else {
+      if (mine) { if (k === "label") item.label = ""; else delete item[k]; if (k === "elapsed") delete item.elapsedNote; }
+      delete auto[k];
+    }
+  }
+  if (Object.keys(auto).length) item.auto = auto; else delete item.auto;
+  return item;
+}
+export const autoNotes = (item) => Object.keys(item.auto ?? {}).filter((k) => item.auto[k].note && isAuto(item, k)).map((k) => item.auto[k].note);

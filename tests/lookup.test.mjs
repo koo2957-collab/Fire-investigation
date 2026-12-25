@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { handle, parseItemsXml, normalizeJuso, normalizeTrade } from "../relay/worker.js";
 import { mockFetch } from "../relay/mock.js";
-import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary } from "../src/lookup.js";
+import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, syncPrefill, isAuto, autoNotes } from "../src/lookup.js";
 
 const rows = JSON.parse(readFileSync(new URL("../data/buildingUnitCost.json", import.meta.url), "utf8")).rows;
 const env = { DEV: true, JUSO_KEY: "k", DATA_GO_KR_KEY: "k", VWORLD_KEY: "k", APP_TOKEN: "tok" };
@@ -119,4 +119,39 @@ test("변환: 주택종류·요약 문구", () => {
   assert.equal(houseTypeOf({ mainPurps: "단독주택", etcPurps: "다가구주택" }), "detached");
   assert.equal(titleSummary({ dongNm: "101동", mainPurps: "공동주택", etcPurps: "아파트", strct: "철근콘크리트구조", roof: "(철근)콘크리트", grndFlr: 15, ugrndFlr: 2, totArea: 12450.6, useAprDay: "20100315" }),
     "101동 · 공동주택(아파트) · 철근콘크리트구조, (철근)콘크리트 지붕 · 지상 15층/지하 2층 · 연면적 12,450.6㎡ · 사용승인 2010-03-15");
+});
+
+const SITE = { titleIdx: 0, titles: [{ dongNm: "101동", mainPurps: "공동주택", etcPurps: "아파트", useAprDay: "20100315", grndFlr: 15 }, { dongNm: "102동", mainPurps: "공동주택", etcPurps: "아파트", useAprDay: "20160315", grndFlr: 15 }],
+  unit: { dongNm: "101동", hoNm: "1203호", area: 84.97 }, price: { priceManwon: 511, scope: "같은 단지", n: 3, period: "2026.07~2026.12", source: "실거래가" } };
+test("자동 입력: 건물·부대설비 경과연수, 가재도구 종류·면적·가격", () => {
+  const b = syncPrefill({ category: "building", method: "standard", label: "" }, SITE, "2026-12-23", { label: true });
+  assert.deepEqual([b.elapsed, b.label, isAuto(b, "elapsed")], [16, "101동", true]);
+  assert.equal(syncPrefill({ category: "facility", method: "simple" }, SITE, "2026-12-23").elapsed, 16);
+  const g = syncPrefill({ category: "householdGoods", method: "simple" }, SITE, "2026-12-23");
+  assert.deepEqual([g.houseType, g.areaM2, g.priceManwon], ["apt", 84.97, 511]);
+  assert.equal(autoNotes(g).length, 2);
+  assert.equal(syncPrefill({ category: "householdGoods", method: "individual" }, SITE, "2026-12-23").auto, undefined);
+  assert.equal(syncPrefill({ category: "vehicle", method: "standard" }, SITE, "2026-12-23").elapsed, undefined);
+});
+test("자동 입력: 동을 바꾸면 자동값만 따라가고 직접 적은 값은 그대로", () => {
+  const b = syncPrefill({ category: "building", method: "standard", label: "" }, SITE, "2026-12-23", { label: true });
+  const other = { ...SITE, titleIdx: 1, unit: undefined };
+  syncPrefill(b, other, "2026-12-23", { label: true });
+  assert.deepEqual([b.elapsed, b.label], [10, "102동"]);
+  b.elapsed = 3; delete b.elapsedNote;
+  syncPrefill(b, SITE, "2026-12-23", { label: true });
+  assert.deepEqual([b.elapsed, b.elapsedNote, b.label], [3, undefined, "101동"]);
+  assert.deepEqual(autoNotes(b), []);
+  // 날짜로 계산해 우연히 같은 숫자가 나와도 직접 넣은 것으로 본다
+  const same = syncPrefill({ category: "building", method: "standard" }, SITE, "2026-12-23");
+  same.elapsedNote = "개·보수 반영";
+  syncPrefill(same, other, "2026-12-23");
+  assert.deepEqual([same.elapsed, same.elapsedNote], [16, "개·보수 반영"]);
+  // 다른 동의 면적은 남기지 않는다
+  const g = syncPrefill({ category: "householdGoods", method: "simple" }, SITE, "2026-12-23");
+  syncPrefill(g, other, "2026-12-23");
+  assert.deepEqual([g.areaM2, g.priceManwon], [undefined, 511]);
+});
+test("자동 입력: 화재일이 사용승인일보다 앞서면 경과연수를 넣지 않음", () => {
+  assert.equal(syncPrefill({ category: "building", method: "standard" }, SITE, "2005-01-01").elapsed, undefined);
 });

@@ -195,9 +195,11 @@ a.btn { display: flex; align-items: center; justify-content: center; }
 .inrow input.text, .inrow input.search { text-align: left; font-size: 16px; }
 .hero { position: relative; }
 .hero-set { position: absolute; right: 14px; top: max(14px, env(safe-area-inset-top)); color: var(--ink); border: 1px solid var(--line); border-radius: 18px; padding: 6px 12px; font-size: 14px; }
-.card.site { gap: 6px; }
+.card.site { gap: 6px; scroll-margin-top: 76px; }
 .card.site p { margin: 0; font-size: 14px; }
 .card.site .site-sum { font-weight: 600; }
+.autofill { background: color-mix(in srgb, var(--re) 8%, transparent); border-radius: 10px; padding: 10px 12px; }
+.autofill p { font-weight: 600; } .autofill ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; } .autofill li { margin: 3px 0; }
 .site-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .tag.mock { background: var(--warn); }
 
