@@ -1348,9 +1348,9 @@ function addressSheet(c) {
   const input = h("input", { type: "search", class: "search", value: c.address || "", placeholder: "도로명·지번·건물명 (예: 사하구 낙동대로 398)", onkeydown: (e) => { if (e.key === "Enter") run(); } });
   const close = sheet({ title: "주소 조회", full: true },
     h("div", { class: "inrow sheet-search" }, input, h("button", { class: "btn primary", onclick: run }, "검색")), list,
-    h("p", { class: "hint" }, "주소 검색어와 지번 코드가 중계 서버를 거쳐 행정안전부·국토교통부·브이월드 공공 API로 전송됩니다. 피해 내용·금액은 보내지 않습니다."));
+    h("p", { class: "hint" }, "주소 검색어와 지번 코드가 조회 서버를 거쳐 행정안전부·국토교통부·브이월드 공공 API로 전송됩니다. 피해 내용·금액은 보내지 않습니다."));
   input.focus(); input.select();
-  if (!relaySettings().url) list.replaceChildren(h("p", { class: "need" }, "중계 서버가 설정되지 않았습니다."), h("a", { class: "btn", href: "#/settings" }, "설정으로"));
+  if (!relaySettings().ready) list.replaceChildren(h("p", { class: "need" }, "주소를 조회하려면 설정에서 접근코드를 먼저 넣으세요."), h("a", { class: "btn", href: "#/settings" }, "설정으로"));
 }
 
 async function fetchBuilding(s) {
@@ -1615,7 +1615,7 @@ function shopSheet(c, it, tb, patch) {
   const close = sheet("쇼핑 검색 — 조사자 확인가",
     field("검색어", q, h("small", { class: "hint" }, "품명·모델명만 쇼핑몰로 보냅니다.")),
     links,
-    h("button", { class: "btn", onclick: search }, "중계 서버로 가격 목록 받기"),
+    h("button", { class: "btn", onclick: search }, "가격 목록 받기"),
     list,
     field("조사자 확인가(1개)", h("div", { class: "inrow" }, priceIn, h("span", { class: "unit" }, "천원"))),
     field("확인 출처", srcIn),
@@ -1676,20 +1676,21 @@ function backupCard(cases) {
 }
 
 // 주소 연동: 연결되면 입력칸을 접고 '연결됨'만 보인다. 설정을 다시 열면 지금도 되는지 확인해서 보여 준다.
-function relayCard() {
+// 평소에는 접근코드만 묻는다. 중계 서버 주소 칸은 따로 만든 서버를 쓰는 기기나 #/settings/relay 로 열었을 때만 나온다.
+function relayCard(own) {
   const card = h("section", { class: "card relay" });
-  const draw = (...kids) => card.replaceChildren(h("h2", {}, "주소 연동 (중계 서버)"), ...kids.filter(Boolean));
+  const draw = (...kids) => card.replaceChildren(h("h2", {}, "주소 연동"), ...kids.filter(Boolean));
   const change = () => h("button", { type: "button", class: "btn small", onclick: () => form() }, "설정 변경");
   const connected = (d) => {
     const miss = [!d.keys?.juso && "도로명주소", !d.keys?.dataGoKr && "공공데이터포털"].filter(Boolean);
     draw(h("div", { class: "relay-state ok", role: "status" }, h("span", { class: "ico" }, "✅"),
       h("div", { class: "grow" }, h("strong", {}, "연결됨"), h("small", {}, d.mock ? "모의 자료(실제 건물 정보가 아님)" : "이제 주소를 조회할 수 있습니다")), change()),
-    miss.length ? h("p", { class: "warn" }, `중계 서버에 ${miss.join("·")} 인증키가 없어 일부 조회가 되지 않습니다.`) : null);
+    miss.length ? h("p", { class: "warn" }, `조회 서버에 ${miss.join("·")} 인증키가 없어 일부 조회가 되지 않습니다.`) : null);
   };
   const form = (error) => {
     const cur = relaySettings();
-    const url = h("input", { value: cur.url, placeholder: "https://fire-damage-relay.○○.workers.dev", inputMode: "url", autocapitalize: "off" });
-    const tok = h("input", { value: cur.token, placeholder: "중계 서버에 정한 접근코드", type: "password", autocomplete: "off" });
+    const url = h("input", { value: cur.own, placeholder: "비워 두면 기본 중계 서버", inputMode: "url", autocapitalize: "off" });
+    const tok = h("input", { value: cur.token, placeholder: "받은 접근코드를 넣으세요", type: "password", autocomplete: "off" });
     const out = h("div", { role: "status" }, error ? h("p", { class: "need" }, error) : null);
     const btn = h("button", { type: "button", class: "btn primary big", onclick: async () => {
       out.replaceChildren(); btn.disabled = true; btn.textContent = "연결 확인 중…";
@@ -1697,14 +1698,15 @@ function relayCard() {
         connected(await connectRelay({ url: url.value, token: tok.value })); toast("✅ 연결을 확인하고 저장했습니다");
       } catch (e) {
         out.replaceChildren(h("div", { class: "relay-state bad" }, h("span", { class: "ico" }, "⚠️"), h("div", { class: "grow" },
-          h("strong", {}, "연결되지 않아 저장하지 않았습니다"), h("small", {}, e.message), cur.url ? h("small", {}, "전에 저장한 설정은 그대로 있습니다.") : null)));
+          h("strong", {}, "연결되지 않아 저장하지 않았습니다"), h("small", {}, e.message), cur.ready ? h("small", {}, "전에 저장한 설정은 그대로 있습니다.") : null)));
         btn.disabled = false; btn.textContent = "저장";
       }
     } }, "저장");
-    draw(h("p", { class: "hint" }, "건축물대장·실거래가는 중계 서버를 거쳐 조회합니다. 공공 API 인증키는 중계 서버에만 두고 이 앱에는 넣지 않습니다. [저장]을 누르면 연결을 먼저 확인하고, 연결될 때만 저장합니다."),
-      field("중계 서버 주소", url), field("접근코드", tok), out, btn);
+    draw(h("p", { class: "hint" }, "접근코드만 넣으면 주소로 건축물대장·실거래가를 조회할 수 있습니다. [저장]을 누르면 연결을 먼저 확인하고, 연결될 때만 저장합니다. 접근코드가 없어도 계산은 모두 됩니다."),
+      field("접근코드", tok), out, btn,
+      own || cur.own ? field("중계 서버 주소", url, h("small", { class: "hint" }, "중계 서버를 따로 만든 경우에만 넣으세요. 보통은 비워 둡니다.")) : null);
   };
-  if (!relaySettings().url) form();
+  if (!relaySettings().ready) form();
   else {
     let left = false; // 확인하는 사이 '설정 변경'을 눌렀으면 그 화면을 덮지 않는다
     const wait = change(); wait.addEventListener("click", () => { left = true; });
@@ -1716,12 +1718,12 @@ function relayCard() {
   return card;
 }
 
-async function viewSettings() {
+async function viewSettings(own) {
   const cases = await store.allCases();
   mount(topbar("설정", { hash: "#/", label: "목록" }),
     h("main", { class: "page" },
       backupCard(cases),
-      relayCard(),
+      relayCard(own),
       h("section", { class: "card" }, h("h2", {}, "보내는 정보"),
         h("p", { class: "hint" }, "주소 검색어, 지번 코드, 동·호, 계약월만 보냅니다. 피해 내용·금액·조사자 정보는 보내지 않으며, 사건 자료는 이 기기에만 저장됩니다."),
         h("p", { class: "hint" }, "AI 기능은 없습니다. 현장사진은 이 기기에만 저장되고 밖으로 보내지 않습니다(백업 파일에도 들어가지 않음). 쇼핑 검색은 검색어(품명·모델명)만 보냅니다.")),
@@ -1736,7 +1738,7 @@ async function route() {
   refreshStrip = null;
   $app.classList.remove("wide");
   if (!p.length) return viewList();
-  if (p[0] === "settings") return viewSettings();
+  if (p[0] === "settings") return viewSettings(p[1] === "relay");
   if (p[0] === "case") {
     const c = await store.getCase(p[1]);
     if (!c) return go("#/");
