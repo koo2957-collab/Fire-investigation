@@ -6,15 +6,17 @@ const K = { url: "fd.relayUrl", token: "fd.relayToken" };
 
 export const DEFAULT_RELAY = "https://fire-damage-relay.koo2957.workers.dev"; // 접근코드 없이는 조회할 수 없다
 // 따로 저장한 주소가 없으면 기본 중계 서버. ready: 접근코드(또는 다른 중계 서버)를 저장해 둔 기기인가
+// 예전에 주소를 직접 넣어 둔 기기: 대문자가 섞여도 같은 서버면 기본 중계 서버로 본다
+const notDefault = (u) => { try { return new URL(u).origin === DEFAULT_RELAY ? "" : u; } catch { return u; } };
 export function relaySettings() {
-  const own = localStorage.getItem(K.url) || "", token = localStorage.getItem(K.token) || "";
-  return { url: own || DEFAULT_RELAY, token, own: own !== DEFAULT_RELAY ? own : "", ready: !!(own || token) };
+  const saved = localStorage.getItem(K.url) || "", token = localStorage.getItem(K.token) || "", own = notDefault(saved);
+  return { url: own || DEFAULT_RELAY, token, own, ready: !!(saved || token) };
 }
 function cleanSettings({ url, token }) {
   const u = String(url ?? "").trim().replace(/\/+$/, "").replace(/\/health$/, "");
   if (u && !(/^https:\/\/[^\s]+$/.test(u) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$/.test(u)))
     throw new Error("중계 서버 주소는 https:// 로 시작해야 합니다(PC 시험용 http://localhost 만 예외)");
-  return { url: u || DEFAULT_RELAY, token: String(token ?? "").trim(), ready: true };
+  return { url: notDefault(u) || DEFAULT_RELAY, token: String(token ?? "").trim(), ready: true };
 }
 // 넣은 값으로 먼저 연결해 보고, 되면 그때 저장한다. 안 되면 까닭을 던지고 전에 저장한 설정은 그대로 둔다
 export async function connectRelay(input) {

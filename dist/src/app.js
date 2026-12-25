@@ -1676,7 +1676,7 @@ function backupCard(cases) {
 }
 
 // 주소 연동: 연결되면 입력칸을 접고 '연결됨'만 보인다. 설정을 다시 열면 지금도 되는지 확인해서 보여 준다.
-// 평소에는 접근코드만 묻는다. 중계 서버 주소 칸은 따로 만든 서버를 쓰는 기기나 #/settings/relay 로 열었을 때만 나온다.
+// 설정에는 접근코드만 있고 언제나 기본 중계 서버로 연결한다. 따로 만든 중계 서버는 #/settings/relay 로 열었을 때만 넣을 수 있다.
 function relayCard(own) {
   const card = h("section", { class: "card relay" });
   const draw = (...kids) => card.replaceChildren(h("h2", {}, "주소 연동"), ...kids.filter(Boolean));
@@ -1690,12 +1690,12 @@ function relayCard(own) {
   const form = (error) => {
     const cur = relaySettings();
     const url = h("input", { value: cur.own, placeholder: "비워 두면 기본 중계 서버", inputMode: "url", autocapitalize: "off" });
-    const tok = h("input", { value: cur.token, placeholder: "받은 접근코드를 넣으세요", type: "password", autocomplete: "off" });
+    const tok = h("input", { value: own || !cur.own ? cur.token : "", placeholder: "받은 접근코드를 넣으세요", type: "password", autocomplete: "off" });
     const out = h("div", { role: "status" }, error ? h("p", { class: "need" }, error) : null);
     const btn = h("button", { type: "button", class: "btn primary big", onclick: async () => {
       out.replaceChildren(); btn.disabled = true; btn.textContent = "연결 확인 중…";
       try {
-        connected(await connectRelay({ url: url.value, token: tok.value })); toast("✅ 연결을 확인하고 저장했습니다");
+        connected(await connectRelay({ url: own ? url.value : "", token: tok.value })); toast("✅ 연결을 확인하고 저장했습니다");
       } catch (e) {
         out.replaceChildren(h("div", { class: "relay-state bad" }, h("span", { class: "ico" }, "⚠️"), h("div", { class: "grow" },
           h("strong", {}, "연결되지 않아 저장하지 않았습니다"), h("small", {}, e.message), cur.ready ? h("small", {}, "전에 저장한 설정은 그대로 있습니다.") : null)));
@@ -1704,7 +1704,7 @@ function relayCard(own) {
     } }, "저장");
     draw(h("p", { class: "hint" }, "접근코드만 넣으면 주소로 건축물대장·실거래가를 조회할 수 있습니다. [저장]을 누르면 연결을 먼저 확인하고, 연결될 때만 저장합니다. 접근코드가 없어도 계산은 모두 됩니다."),
       field("접근코드", tok), out, btn,
-      own || cur.own ? field("중계 서버 주소", url, h("small", { class: "hint" }, "중계 서버를 따로 만든 경우에만 넣으세요. 보통은 비워 둡니다.")) : null);
+      own ? field("중계 서버 주소", url, h("small", { class: "hint" }, "중계 서버를 따로 만든 경우에만 넣으세요. 보통은 비워 둡니다.")) : null);
   };
   if (!relaySettings().ready) form();
   else {
@@ -1722,8 +1722,8 @@ async function viewSettings(own) {
   const cases = await store.allCases();
   mount(topbar("설정", { hash: "#/", label: "목록" }),
     h("main", { class: "page" },
-      backupCard(cases),
       relayCard(own),
+      backupCard(cases),
       h("section", { class: "card" }, h("h2", {}, "보내는 정보"),
         h("p", { class: "hint" }, "주소 검색어, 지번 코드, 동·호, 계약월만 보냅니다. 피해 내용·금액·조사자 정보는 보내지 않으며, 사건 자료는 이 기기에만 저장됩니다."),
         h("p", { class: "hint" }, "AI 기능은 없습니다. 현장사진은 이 기기에만 저장되고 밖으로 보내지 않습니다(백업 파일에도 들어가지 않음). 쇼핑 검색은 검색어(품명·모델명)만 보냅니다.")),

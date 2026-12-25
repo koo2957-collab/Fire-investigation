@@ -60,6 +60,8 @@ test("기본 중계 서버: 접근코드만 넣으면 되고, 넣기 전에는 �
   assert.deepEqual(relaySettings(), { url: DEFAULT_RELAY, token: "good", own: "", ready: true });
   mem.set("fd.relayUrl", DEFAULT_RELAY); // 예전 버전에서 주소까지 넣어 둔 기기
   assert.deepEqual(relaySettings(), { url: DEFAULT_RELAY, token: "good", own: "", ready: true });
+  mem.set("fd.relayUrl", DEFAULT_RELAY.replace("fire", "Fire")); // 대문자로 넣어 둔 기기
+  assert.deepEqual(relaySettings(), { url: DEFAULT_RELAY, token: "good", own: "", ready: true });
   const f = (own) => failReason({ online: true, reachable: false, app: "https://app.example", own });
   assert.ok(!f(false).includes("오타") && f(true).includes("오타"), "기본 주소일 때는 주소 오타를 묻지 않는다");
   assert.ok(!f(false).includes("중계") && !failReason({ online: true, reachable: true, app: "https://app.example" }).includes("중계"));

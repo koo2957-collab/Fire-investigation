@@ -296,17 +296,18 @@ try {
   await shot("12b-list-deleted");
 
   // ── 4단계 주소 연동 (모의 중계 서버) ──
-  r = await ev(`location.hash = "#/settings"; await T.sleep(400); const a = [T.field("접근코드").checkVisibility(), document.querySelector("main").textContent.includes("중계")]; await T.click("저장"); await T.sleep(300); return [...a, document.querySelector(".relay-state.bad").innerText.includes("접근코드를 넣으세요"), localStorage.getItem("fd.relayToken")].join();`);
+  r = await ev(`location.hash = "#/settings"; await T.sleep(400); const a = [T.field("접근코드").checkVisibility(), document.querySelector("main").textContent.includes("중계"), document.querySelector("main .card h2").textContent]; await T.click("저장"); await T.sleep(300); return [...a, document.querySelector(".relay-state.bad").innerText.includes("접근코드를 넣으세요"), localStorage.getItem("fd.relayToken")].join();`);
   await shot("13c-relay-code");
-  expect("설정: 접근코드만 보이고(중계 서버 말 없음), 비우고 저장하면 경고", r === "true,false,true,", r);
+  expect("설정: 맨 위에 접근코드만 보이고(중계 서버 말 없음), 비우고 저장하면 경고", r === "true,false,주소 연동,true,", r);
   await ev(`location.hash = "#/settings/relay"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8799"); await T.click("저장"); await T.sleep(1500); window.V0 = [document.querySelector(".relay-state.bad")?.innerText.replace(/\\s+/g, " "), localStorage.getItem("fd.relayUrl"), T.field("중계 서버 주소").querySelector("input").value];`);
   await shot("13a-relay-fail");
   await ev(`await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("저장"); await T.sleep(800); window.V = [document.querySelector(".toast:last-of-type")?.innerText, !!T.field("접근코드")];`);
   r = await ev(`return document.querySelector("main").innerText;`);
   const conn = await ev(`location.hash = "#/"; await T.sleep(400); location.hash = "#/settings"; await T.sleep(900); V.push(document.querySelector(".relay-state.ok") ? "다시 열어도 연결됨" : "안 보임", !!T.field("접근코드"));
-    await T.click("설정 변경"); V.push(T.field("중계 서버 주소").querySelector("input").value); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); return V.join(" | ");`);
-  expect("설정: 연결되면 알림·입력칸 접힘, 다시 열어도 연결됨, 설정 변경으로 펼침", conn === "✅ 연결을 확인하고 저장했습니다 | false | 다시 열어도 연결됨 | false | http://localhost:8787", conn);
-  const bad = await ev(`location.hash = "#/settings"; await T.sleep(900); await T.click("설정 변경"); await T.type("중계 서버 주소", "http://localhost:8799"); await T.click("저장"); await T.sleep(1500); V0.push(document.querySelector(".relay-state.bad")?.innerText.includes("그대로 있습니다"), localStorage.getItem("fd.relayUrl")); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); V0.push(!!document.querySelector(".relay-state.ok")); return V0;`);
+    await T.click("설정 변경"); V.push([...document.querySelectorAll(".relay .lbl")].map((x) => x.textContent).join(), document.querySelector("main").textContent.includes("중계"));
+    location.hash = "#/settings/relay"; await T.sleep(900); await T.click("설정 변경"); V.push(T.field("중계 서버 주소").querySelector("input").value); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); return V.join(" | ");`);
+  expect("설정: 연결되면 알림·입력칸 접힘, 다시 열어도 연결됨, 설정 변경을 눌러도 접근코드만", conn === "✅ 연결을 확인하고 저장했습니다 | false | 다시 열어도 연결됨 | false | 접근코드 | false | http://localhost:8787", conn);
+  const bad = await ev(`location.hash = "#/settings/relay"; await T.sleep(900); await T.click("설정 변경"); await T.type("중계 서버 주소", "http://localhost:8799"); await T.click("저장"); await T.sleep(1500); V0.push(document.querySelector(".relay-state.bad")?.innerText.includes("그대로 있습니다"), localStorage.getItem("fd.relayUrl")); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); V0.push(!!document.querySelector(".relay-state.ok")); return V0;`);
   expect("설정: 연결이 안 되면 경고하고 저장하지 않음, 전 설정 유지", bad[0]?.includes("연결되지 않아 저장하지 않았습니다") && !bad[1] && bad[2] === "http://localhost:8799" && bad[3] === true && bad[4] === "http://localhost:8787" && bad[5] === true, JSON.stringify(bad));
   expect("설정: 중계 서버 연결 확인(모의 자료 표시)", r.includes("연결됨") && r.includes("모의 자료"), r.slice(0, 300));
   await shot("13-settings");
