@@ -147,7 +147,7 @@ export const CATEGORIES = [
       { id: "appraisal", name: "감정평가서", desc: "감정가 × 손해율", fields: [{ k: "value", label: "감정 현재가액", unit: "천원", type: "num" }, loss("machinery")] },
       { id: "book", name: "회계장부", desc: "장부가 × 손해율", fields: [{ k: "value", label: "장부 현재가액", unit: "천원", type: "num" }, loss("machinery")] },
       { id: "replacement", name: "재구입비", desc: "기계장치 기준, 내용연수는 별표6", fields: [
-        { k: "price", label: "재구입비", unit: "천원", type: "num" }, txt("spec", "형식"), txt("year", "생산연도"), qty, elapsed, life("businessLife"), loss("machinery")] },
+        { k: "price", label: "재구입비", unit: "천원", type: "num" }, txt("spec", "형식", "종류·모델·톤수·제조사 등. 예: 어선 2.5톤, 지게차 3톤"), txt("year", "생산연도", "예: 2018"), qty, elapsed, life("businessLife"), loss("machinery")] },
       repair(),
     ],
   },

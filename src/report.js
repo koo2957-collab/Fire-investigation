@@ -4,6 +4,7 @@
 import { kstStamp } from "./photo.js";
 import { FINAL_RESIDUAL, roundHalfUp } from "./engine.js";
 import { CAT, methodOf } from "./forms.js";
+import { isTaxPrice, TAX_NOTE } from "./vehicle.js";
 import { titleSummary, autoNotes } from "./lookup.js";
 
 // 숫자 표기: 천 단위 쉼표, 소수는 둘째 자리까지
@@ -164,6 +165,7 @@ export function explain(it, r, D) {
 
   if (it.source) lines.push(`단가 근거: ${it.source}`);
   if (it.priceSourceType) lines.push(`${it.category === "vehicle" ? "시세 근거" : "재구입비 근거 종류"}: ${it.priceSourceType}${it.priceDate ? ` (조회일 ${it.priceDate})` : ""}`);
+  if (key === "vehicle:market" && isTaxPrice(it)) lines.push(`${TAX_NOTE}: ${it.vref.text}`);
   if (it.photoIds?.length) lines.push(`현장사진 ${it.photoIds.length}장(조사 기기 보관)`);
   if (it.lifeSource) lines.push(`내용연수 근거: ${it.lifeSource}`);
   if (key === "facility:simple")

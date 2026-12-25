@@ -406,24 +406,33 @@ try {
   await shot("22b-check-photo");
   await ev(`await T.step("done"); location.hash = T.base() + "/report"; await T.sleep(600);`);
 
-  // 자동차: 참고 금액(시가표준액) → 시세 직접 입력 → 근거. 참고 금액은 피해액에 들어가지 않는다
+  // 자동차: 차 → 연식 → 그해 모델 → 세금 기준 금액 자동 입력 → 시세로 고치기
   await ev(`window.back0 = T.base(); const st = await import("/src/store.js"); await st.putCase({ id: "car1", name: "차량 시험", fireDate: "2026-12-20", items: [], cats: ["vehicle"] });
-    location.hash = "#/case/car1/s/vehicle"; await T.sleep(500); await T.click("차량 추가"); await T.sleep(300); await T.page("price"); await T.click("참고 금액 보기"); await T.sleep(1500);
-    const s = document.querySelector(".vsheet .search"); s.value = "2022 모닝 프레스티지"; s.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(300);`);
-  await shot("26-car-search");
-  r = await ev(`const row = [...document.querySelectorAll(".vsheet .row")].find((x) => x.innerText.includes("2022년형기아모닝가솔린1.0프레스티지A/T")); row.click(); await T.sleep(200); const t = document.querySelector(".vsheet").innerText;
-    await T.click("영업용", document.querySelector(".vsheet .seg")); const seg = [...document.querySelectorAll(".vsheet .seg button")]; seg[1].click(); await T.sleep(100); const biz = document.querySelector(".vsheet").innerText; seg[0].click(); await T.sleep(100); return { t, biz };`);
-  expect("자동차 참고 금액: 11,940 × 43.7% = 5,217 (영업용 10% = 1,194)", r.t.includes("5,217") && r.t.includes("4년 경과") && r.biz.includes("1,194"), JSON.stringify(r));
-  await shot("27-car-ref");
-  r = await ev(`await T.click("참고로 넣기"); await T.sleep(400); const empty = T.field("시중매매가").querySelector("input").value; const links = [...document.querySelectorAll(".vbox a")].map((a) => a.href).join(" ");
-    await T.type("시중매매가", "750"); await T.click("보험개발원 차량기준가액"); await T.sleep(200); const warn = document.querySelector(".vbox").innerText; await T.type("시중매매가", "7500"); await T.sleep(100);
-    return { empty, links, warn };`);
-  expect("시세 칸은 비어 있고 공식 조회 링크, 만원으로 넣으면 단위 확인 안내", r.empty === "" && r.links.includes("kidi.or.kr") && r.links.includes("car365.go.kr") && r.warn.includes("천원 단위가 맞는지"), JSON.stringify(r));
-  await ev(`await T.click("보험개발원 차량기준가액"); await T.sleep(100); await T.click("보험개발원 차량기준가액"); await T.sleep(200);`);
+    location.hash = "#/case/car1/s/vehicle"; await T.sleep(500); await T.click("차량 추가"); await T.sleep(300); await T.next(); await T.opt("시중매매가"); await T.sleep(1800);`);
+  await shot("26-car-models");
+  r = await ev(`const s = document.querySelector(".vsheet .search"); s.value = "쏘나타"; s.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(100); const n = document.querySelectorAll(".cargrid .btn").length;
+    document.querySelector(".cargrid .btn").click(); await T.sleep(100); const ys = [...document.querySelectorAll(".yeargrid .btn")].map((b) => b.textContent); [...document.querySelectorAll(".yeargrid .btn")].find((b) => b.textContent === "2019").click(); await T.sleep(200);
+    return { hash: location.hash.split("/").pop(), n, first: ys[0], last: ys.at(-1), opts: [...document.querySelectorAll(".vsheet .opt")].map((o) => o.innerText.replace(/\\s+/g, " ")) };`);
+  expect("차량: 쏘나타 → 2019년식 → DN8과 LF만", r.hash === "car" && r.n === 1 && r.first === "2026" && r.last === "1993" && r.opts.some((x) => x.startsWith("쏘나타 DN8")) && r.opts.some((x) => x.startsWith("LF 쏘나타")) && !r.opts.some((x) => /YF|NF/.test(x)), JSON.stringify(r));
+  await shot("27-car-gens");
+  r = await ev(`await T.opt("쏘나타 DN8·디 엣지"); await T.sleep(300); const hash = location.hash.split("/").pop(); const price = T.field("시중매매가").querySelector("input").value; const box = document.querySelector(".vbox").innerText; const links = [...document.querySelectorAll(".vbox a")].map((a) => a.href).join(" "); const src = !!document.querySelector(".psrc");
+    return { hash, price, box, links, src, title: document.querySelector(".topbar h1").textContent };`);
+  // 2019년식 DN8 중간 기준가격 × 7년 잔가율 26.2%
+  expect("모델을 고르면 금액 자동 입력·세금 기준 표시·시세 링크, 근거는 아직 안 물음", r.hash === "price" && Number(r.price) > 5000 && Number(r.price) < 9000 && r.box.includes("세금 기준 금액입니다") && r.box.includes("7년 경과") && r.links.includes("kidi.or.kr") && r.links.includes("car365.go.kr") && !r.src && r.title.includes("쏘나타"), JSON.stringify(r));
   await shot("28-car-price");
-  r = await ev(`await T.page("lossRate"); await T.type("손해율", "100"); await T.page("check"); const check = document.querySelector("main").innerText.replace(/\\s+/g, " "); location.hash = "#/case/car1/entry"; await T.sleep(400); const entry = document.querySelector("main").innerText.replace(/\\s+/g, " ");
-    location.hash = "#/case/car1/report"; await T.sleep(600); const paper = document.querySelector(".paper").innerText; const st = await import("/src/store.js"); await st.deleteCase("car1"); location.hash = back0 + "/report"; await T.sleep(600); return { check, entry, paper };`);
-  expect("자동차 피해액 = 시세 7,500 × 100%, 근거는 조사서·요약표에, 시가표준액은 조사서에 없음", r.check.includes("7,500") && r.check.includes("2022") && r.entry.includes("시세 근거 보험개발원 차량기준가액") && r.entry.includes("피해액 7,500천원") && r.paper.includes("시세 근거: 보험개발원 차량기준가액 (조회일") && !r.paper.includes("시가표준액"), JSON.stringify(r).slice(0, 1500));
+  r = await ev(`await T.page("lossRate"); await T.type("손해율", "100"); await T.page("check"); const check = document.querySelector("main").innerText.replace(/\\s+/g, " "); location.hash = "#/case/car1/entry"; await T.sleep(400); const entry = document.querySelector("main").innerText; location.hash = "#/case/car1/report"; await T.sleep(600); return { check, entry, paper: document.querySelector(".paper").innerText };`);
+  expect("고치지 않으면 확인 화면·요약표·조사서에 '시세 확인 필요'", [r.check, r.entry, r.paper].every((x) => x.includes("시세 확인 필요")) && r.check.includes("2019년식"), JSON.stringify(r).slice(0, 1200));
+  r = await ev(`const st = await import("/src/store.js"); const id = (await st.getCase("car1")).items[0].id; location.hash = "#/case/car1/item/" + id + "/price"; await T.sleep(400);
+    await T.type("시중매매가", "750"); const warn = document.querySelector(".vbox").innerText; await T.type("시중매매가", "7500"); await T.click("보험개발원 차량기준가액"); await T.sleep(200); await T.page("check"); const check = document.querySelector("main").innerText.replace(/\\s+/g, " ");
+    location.hash = "#/case/car1/entry"; await T.sleep(400); const entry = document.querySelector("main").innerText.replace(/\\s+/g, " "); location.hash = "#/case/car1/report"; await T.sleep(600); return { warn, check, entry, paper: document.querySelector(".paper").innerText };`);
+  expect("시세로 고치면 표시가 사라지고 근거가 남음, 단위 실수 안내", r.warn.includes("천원 단위가 맞는지") && r.check.includes("7,500") && ![r.check, r.entry, r.paper].some((x) => x.includes("시세 확인 필요")) && r.entry.includes("시세 근거 보험개발원 차량기준가액") && r.paper.includes("시세 근거: 보험개발원 차량기준가액 (조회일"), JSON.stringify(r).slice(0, 1500));
+  // 목록에 없는 차: 자세히 찾기 + 직접 넣은 금액은 물어보고 바꿈
+  r = await ev(`const st = await import("/src/store.js"); const id = (await st.getCase("car1")).items[0].id; location.hash = "#/case/car1/item/" + id + "/car"; await T.sleep(400); await T.click("다시 고르기"); await T.sleep(300); await T.click("형식 번호로 찾기"); await T.sleep(100);
+    const s = document.querySelector(".vsheet .search"); s.value = "2022 모닝 프레스티지"; s.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(300); [...document.querySelectorAll(".vsheet .row")].find((x) => x.innerText.includes("2022년형기아모닝가솔린1.0프레스티지A/T")).click(); await T.sleep(200);
+    const own = document.querySelector(".vsheet").innerText; await T.click("영업용", document.querySelector(".vsheet")); await T.sleep(100); const biz = document.querySelector(".vsheet").innerText; await T.click("자가용", document.querySelector(".vsheet")); await T.sleep(100);
+    const orig = window.confirm; let asked = ""; window.confirm = (m) => { asked = m; return false; }; await T.click("이 차로 넣기"); await T.sleep(400); window.confirm = orig; const it = (await st.getCase("car1")).items[0];
+    await st.deleteCase("car1"); location.hash = back0 + "/report"; await T.sleep(600); return { own, biz, asked, price: it.price, year: it.year, src: it.priceSourceType };`);
+  expect("자세히 찾기: 11,940 × 43.7% = 5,217(영업용 1,194), 직접 넣은 7,500은 물어보고 유지", r.own.includes("5,217") && r.own.includes("4년 경과") && r.biz.includes("1,194") && r.asked.includes("7,500") && r.price === 7500 && r.year === "2022" && r.src === "보험개발원 차량기준가액", JSON.stringify(r));
 
   // 결과 화면 정리: 비교·사건 백업·겹치는 조사서 버튼 없음. 요약표와 ✕ 닫기
   r = await ev(`const x1 = document.querySelector(".topbar .x")?.getAttribute("href"); await T.step("done"); const main = document.querySelector("main").innerText;

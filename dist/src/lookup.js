@@ -132,6 +132,26 @@ export function pricePerM2(trades, { aptNm, umdNm } = {}) {
   return null;
 }
 
+// 동·호 표기: 대장마다 '101동/101', '1203호/1203', '제1203호'처럼 다르고 API는 글자 그대로 비교한다
+const unitKey = (s) => String(s ?? "").replace(/\s|제|동$|호$/g, "").toUpperCase();
+export function unitQueries(dong, ho) {
+  const forms = (v, tail) => { const k = String(v ?? "").replace(/\s/g, "").replace(/^제/, "").replace(new RegExp(`${tail}$`), ""); return k ? [k + tail, k, `제${k}${tail}`] : []; };
+  const hos = forms(ho, "호"), dongs = forms(dong, "동");
+  if (!hos.length) return [];
+  // 가장 흔한 표기부터. 마지막 묶음은 동 없이 찾아 결과에서 동을 고른다
+  const pair = (ds, hs) => ds.flatMap((dongNm) => hs.map((hoNm) => ({ dongNm, hoNm })));
+  const alone = hos.map((hoNm) => ({ dongNm: "", hoNm }));
+  return dongs.length ? [pair(dongs.slice(0, 2), hos.slice(0, 2)), [...pair(dongs.slice(2), hos), ...pair(dongs.slice(0, 2), hos.slice(2))], alone] : [alone];
+}
+// 찾은 행 중 그 동·호의 것만. 동을 적지 않았거나 대장에 동 이름이 없으면 하나로 정해질 때만 쓴다
+export function matchUnits(items, dong, ho) {
+  const same = items.filter((u) => unitKey(u.hoNm) === unitKey(ho));
+  const hit = dong ? same.filter((u) => unitKey(u.dongNm) === unitKey(dong)) : [];
+  if (hit.length) return hit;
+  const dongs = [...new Set(same.map((u) => unitKey(u.dongNm)))];
+  return dongs.length === 1 && (!dong || !dongs[0]) ? same : [];
+}
+
 // 전유부 면적: '전유'만 합산
 export function exclusiveArea(units) {
   const own = units.filter((u) => /전유/.test(u.kind ?? "") && u.area > 0);

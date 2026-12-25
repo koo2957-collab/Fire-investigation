@@ -226,6 +226,11 @@ a.btn { display: flex; align-items: center; justify-content: center; }
 .phead small { color: var(--muted); white-space: nowrap; }
 .vbox, .vsheet { display: flex; flex-direction: column; gap: 8px; }
 .vbox { margin: 6px 0; }
+.card.note.tax { border-color: var(--warn); }
+.cargrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.cargrid .btn { padding: 8px 6px; word-break: keep-all; }
+.cargrid .empty { grid-column: 1 / -1; }
+.yeargrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
 .photo-full { width: 100%; max-height: 60vh; object-fit: contain; background: #111; border-radius: 10px; }
 .hidden-file { position: fixed; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .psrc { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

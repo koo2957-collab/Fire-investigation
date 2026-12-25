@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { handle, parseItemsXml, normalizeJuso, normalizeTrade } from "../relay/worker.js";
 import { mockFetch } from "../relay/mock.js";
-import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, syncPrefill, isAuto, autoNotes } from "../src/lookup.js";
+import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, syncPrefill, isAuto, autoNotes, unitQueries, matchUnits } from "../src/lookup.js";
 
 const rows = JSON.parse(readFileSync(new URL("../data/buildingUnitCost.json", import.meta.url), "utf8")).rows;
 const env = { DEV: true, JUSO_KEY: "k", DATA_GO_KR_KEY: "k", VWORLD_KEY: "k", APP_TOKEN: "tok" };
@@ -154,4 +154,22 @@ test("자동 입력: 동을 바꾸면 자동값만 따라가고 직접 적은 �
 });
 test("자동 입력: 화재일이 사용승인일보다 앞서면 경과연수를 넣지 않음", () => {
   assert.equal(syncPrefill({ category: "building", method: "standard" }, SITE, "2005-01-01").elapsed, undefined);
+});
+
+test("동·호: 대장 표기가 달라도 찾고, 다른 동의 면적은 쓰지 않음", () => {
+  const find = (rows, dong, ho) => { // 글자 그대로 비교하는 공공 API 흉내
+    for (const set of unitQueries(dong, ho)) for (const q of set) {
+      const a = exclusiveArea(matchUnits(rows.filter((r) => r.hoNm === q.hoNm && (!q.dongNm || r.dongNm === q.dongNm)), dong, ho));
+      if (a) return a;
+    }
+    return null;
+  };
+  const row = (dongNm, hoNm, area, kind = "전유") => ({ dongNm, hoNm, area, kind });
+  for (const [d, h] of [["101동", "1203호"], ["101", "1203"], ["101동", "1203"], ["101", "1203호"], ["제101동", "제1203호"]])
+    for (const [qd, qh] of [["101동", "1203호"], ["101", "1203"]])
+      assert.equal(find([row("102동", h, 59), row(d, h, 84.97), row(d, h, 21, "공용")], qd, qh), 84.97, `대장 ${d} ${h} ← 입력 ${qd} ${qh}`);
+  assert.equal(find([row("", "302호", 49.5)], "", "302"), 49.5, "동이 없는 빌라");
+  assert.equal(find([row("", "302", 49.5)], "가동", "302호"), 49.5, "대장에 동 이름이 비어 있음");
+  assert.equal(find([row("102동", "1203호", 59)], "101동", "1203호"), null, "다른 동");
+  assert.equal(find([row("101동", "1203호", 84), row("102동", "1203호", 59)], "", "1203"), null, "동을 안 적었는데 여러 동");
 });
