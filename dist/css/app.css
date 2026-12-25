@@ -214,6 +214,10 @@ a.btn { display: flex; align-items: center; justify-content: center; }
 .card.site .site-sum { font-weight: 600; }
 .autofill { background: color-mix(in srgb, var(--re) 8%, transparent); border-radius: 10px; padding: 10px 12px; }
 .autofill p { font-weight: 600; } .autofill ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; } .autofill li { margin: 3px 0; }
+.register th { white-space: nowrap; vertical-align: top; color: var(--muted); }
+.register td { word-break: keep-all; overflow-wrap: anywhere; }
+.site-fail { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1.5px solid var(--danger); border-radius: 12px; background: #fff5f4; }
+.site-fail strong { color: var(--danger); font-size: 16px; }
 .site-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .tag.mock { background: var(--warn); }
 

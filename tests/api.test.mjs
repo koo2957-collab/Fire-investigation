@@ -6,7 +6,7 @@ globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) 
 globalThis.location = { origin: "https://app.example" };
 let online = true;
 Object.defineProperty(globalThis, "navigator", { value: { get onLine() { return online; } }, configurable: true });
-const { relay, connectRelay, relaySettings, failReason, DEFAULT_RELAY } = await import("../src/api.js");
+const { relay, connectRelay, relaySettings, failReason, isTransient, failAdvice, DEFAULT_RELAY } = await import("../src/api.js");
 const R = "https://relay.example";
 async function msg(token, f, url = R) {
   const calls = [];
@@ -69,4 +69,14 @@ test("기본 중계 서버: 접근코드만 넣으면 되고, 넣기 전에는 �
 test("접근코드는 앱 파일에 적혀 있지 않다", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/api.js", import.meta.url), "utf8");
   assert.ok(!/(token|TOKEN)["']?\s*[:=]\s*["'][^"']{4,}["']/.test(src.replace('token: "fd.relayToken"', "")));
+});
+test("조회 실패: 공공 서버 일시 오류만 저절로 다시 하고, 까닭마다 할 일을 알려 준다", async () => {
+  const E = (message, status) => Object.assign(new Error(message), { status });
+  assert.ok(isTransient(E("공공 API 응답 오류 500", 502)) && isTransient(E("공공 API 응답이 늦습니다(시간 초과)", 502)));
+  assert.ok(!isTransient(E("접근코드가 맞지 않습니다", 401)) && !isTransient(E("공공 API 응답 오류 500: X — 일일 호출 한도 초과", 502)) && !isTransient(new Error("인터넷에 연결되어 있지 않습니다")));
+  assert.match(failAdvice("건축물대장: 공공 API 응답 오류 500").text, /다시 조회/);
+  assert.ok(failAdvice("접근코드가 맞지 않습니다").settings);
+  assert.match(failAdvice("일일 호출 한도 초과").text, /내일/);
+  globalThis.fetch = async () => Response.json({ error: "공공 API 응답 오류 500" }, { status: 502 });
+  await assert.rejects(relay("/building"), (e) => e.status === 502 && isTransient(e));
 });

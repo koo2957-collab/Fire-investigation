@@ -1,11 +1,11 @@
 // 자동차 시세 도우미 — 순수 함수들.
-// 매뉴얼 기준은 시중매매가('중' 가격)이므로 조사자가 보험개발원 등에서 조회해 넣는다. 시가표준액(세금 기준)은 단위 실수를 알리는 데만 쓴다.
+// 매뉴얼 기준은 시중매매가('중' 가격)이므로 조사자가 보험개발원 등에서 조회해 넣는다. 시가표준액(세금 기준)은 자동으로 넣지 않고, 조회할 수 없을 때 단추로 넣는 예비 금액이다.
 import { norm } from "./data.js";
 
-export const VEHICLE_SOURCES = ["보험개발원 차량기준가액", "자동차365 평균매매가", "중고차 매매 시세", "감정서"];
+export const VEHICLE_SOURCES = ["보험개발원 차량기준가액", "자동차365 중고차 시세", "중고차 매매 시세", "감정서"];
 export const VEHICLE_LINKS = [
   { name: "보험개발원", url: "https://www.kidi.or.kr/user/car/carprice.do" },
-  { name: "자동차365", url: "https://www.car365.go.kr/" },
+  { name: "자동차365 시세", url: "https://www.car365.go.kr/ccpt/cmmn/menu/redirectMenu.do?menuId=M630101000" }, // 중고차 시세(로그인 없이 차종·연식으로, 만원 단위). 평균매매가조회는 차량번호가 필요해 쓰지 않는다,
 ];
 
 // 영문으로만 적힌 제작사를 한글로도 찾게 한다
@@ -45,7 +45,7 @@ export function standardPrice(d, car, { year, atYear, business = false }) {
   return { age, rate, amount: Math.floor(Math.round(car.base * rate * 1e6) / 1e6) };
 }
 
-// 예전 판(v0.12.3까지)이 자동으로 넣은 세금 기준 금액을 그대로 두었는가(고치거나 시세 근거를 고르면 아님)
+// 세금 기준 금액을 넣고 그대로 두었는가(고치거나 시세 근거를 고르면 아님)
 export const isTaxPrice = (it) => it.vref?.amount != null && it.price === it.vref.amount && !it.priceSourceType;
 export const TAX_NOTE = "세금 기준 금액(시가표준액) — 시세 확인 필요";
 

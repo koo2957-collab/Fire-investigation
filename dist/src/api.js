@@ -29,6 +29,20 @@ export async function connectRelay(input) {
   return d;
 }
 
+// ── 조회 실패 안내 ──
+// 다시 하면 될 수 있는 실패인가(공공 서버의 일시 오류·지연). 접근코드·인증키·한도 문제는 다시 해도 같다
+const NO_RETRY = /접근코드|인증키가 없습니다|인증키 미등록|인증키 기간 만료|접근 거부|한도 초과/;
+export const isTransient = (e) => (e?.status ?? 0) >= 500 && !NO_RETRY.test(e.message);
+// 실패 까닭마다 무엇을 하면 되는지 한 줄로
+export function failAdvice(message) {
+  const m = String(message ?? "");
+  if (/접근코드/.test(m)) return { text: "설정에서 접근코드를 확인하세요.", settings: true };
+  if (/한도 초과/.test(m)) return { text: "오늘 조회할 수 있는 횟수를 다 썼습니다. 내일 다시 조회하거나 직접 입력하세요." };
+  if (NO_RETRY.test(m)) return { text: "조회 서버 설정 문제입니다. 관리자에게 알리고, 급하면 직접 입력하세요." };
+  if (/인터넷에 연결되어/.test(m)) return { text: "인터넷 연결을 확인하고 다시 조회하세요." };
+  return { text: "공공 서버가 잠시 응답하지 않은 것일 수 있습니다. 다시 조회해 보세요. 급하면 직접 입력해도 됩니다." };
+}
+
 // ── 연결 실패 원인 나누기 ──
 // 접근코드에 한글·전각 글자·중간 빈칸이 있으면 브라우저가 요청을 보내지도 못한다
 export const badToken = (token) => /[^\x21-\x7e]/.test(token ?? "");
@@ -59,7 +73,7 @@ export async function relay(path, params = {}, { timeout = 30000, settings = rel
   try {
     const r = await fetch(u, { headers, signal: ac.signal, cache: "no-store" });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(r.status === 401 && !token ? "접근코드가 비어 있습니다. 설정에 접근코드를 넣으세요" : d.error ?? `조회 서버 오류 ${r.status}${r.status === 404 && url !== DEFAULT_RELAY ? " — 중계 서버 주소를 확인하세요" : ""}`);
+    if (!r.ok) throw Object.assign(new Error(r.status === 401 && !token ? "접근코드가 비어 있습니다. 설정에 접근코드를 넣으세요" : d.error ?? `조회 서버 오류 ${r.status}${r.status === 404 && url !== DEFAULT_RELAY ? " — 중계 서버 주소를 확인하세요" : ""}`), { status: r.status });
     return d;
   } catch (e) {
     if (e.name === "AbortError") throw new Error("응답이 늦습니다(시간 초과). 잠시 뒤 다시 하세요");

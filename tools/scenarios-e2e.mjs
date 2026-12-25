@@ -8,8 +8,13 @@ import { tmpdir } from "node:os";
 import { SCENARIOS } from "../tests/scenarios.mjs";
 import { CAT } from "../src/forms.js";
 
-const [browser = "C:/Program Files/Google/Chrome/Application/chrome.exe", url = "http://localhost:5173/"] = process.argv.slice(2);
-const port = 9334;
+// 나눠서 동시에: 끝에 --part=1, --part=2, --part=3 (없으면 8건 전부). 입력량이 비슷하도록 나눈다.
+const partArg = Number(process.argv.find((a) => a.startsWith("--part="))?.slice(7)) || 0;
+const loads = [0, 0, 0], partOf = new Map();
+for (const s of [...SCENARIOS].sort((a, b) => b.items.length - a.items.length)) { const i = loads.indexOf(Math.min(...loads)); loads[i] += s.items.length + 1; partOf.set(s, i + 1); }
+const TARGETS = SCENARIOS.filter((s) => !partArg || partOf.get(s) === partArg);
+const [browser = "C:/Program Files/Google/Chrome/Application/chrome.exe", url = "http://localhost:5173/"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const port = 9334 + partArg * 10;
 const profile = mkdtempSync(join(tmpdir(), "fd-scn-"));
 const proc = spawn(browser, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=412,915", "--no-first-run", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,7 +66,7 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 412, height: 915, deviceScaleFactor: 1, mobile: true });
   await send("Page.navigate", { url }); await sleep(1500);
   await ev(HELPERS);
-  for (const s of SCENARIOS) {
+  for (const s of TARGETS) {
     console.log(`\n■ ${s.no}. ${s.title}`);
     await ev(`location.hash = "#/"; await T.sleep(400); await T.click("새 사건"); await T.sleep(300);
       const n = document.querySelector("main input"); n.value = ${JSON.stringify(`시험 ${s.no}. ${s.title}`)}; n.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(100);`);
@@ -86,7 +91,7 @@ try {
   fails.push(`실행 오류: ${e.message}`); console.log("✗ 실행 오류:", e.message);
 } finally {
   for (const p of problems) { fails.push(p); console.log("!", p); }
-  console.log(fails.length ? `\n문제 ${fails.length}건\n${fails.join("\n")}` : "\n시험 상황 8건 모두 화면에서 기대 금액과 일치");
+  console.log(fails.length ? `\n문제 ${fails.length}건\n${fails.join("\n")}` : `\n시험 상황 ${TARGETS.length}건 모두 화면에서 기대 금액과 일치`);
   try { ws?.close(); } catch {}
   proc.kill();
   process.exitCode = fails.length ? 1 : 0;

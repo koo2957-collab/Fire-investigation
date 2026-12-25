@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { handle, parseItemsXml, normalizeJuso, normalizeTrade } from "../relay/worker.js";
 import { mockFetch } from "../relay/mock.js";
-import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, syncPrefill, isAuto, autoNotes, unitQueries, matchUnits } from "../src/lookup.js";
+import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, registerRows, syncPrefill, isAuto, autoNotes, unitQueries, matchUnits } from "../src/lookup.js";
 
 const rows = JSON.parse(readFileSync(new URL("../data/buildingUnitCost.json", import.meta.url), "utf8")).rows;
 const env = { DEV: true, JUSO_KEY: "k", DATA_GO_KR_KEY: "k", VWORLD_KEY: "k", APP_TOKEN: "tok" };
@@ -172,4 +172,8 @@ test("동·호: 대장 표기가 달라도 찾고, 다른 동의 면적은 쓰�
   assert.equal(find([row("", "302", 49.5)], "가동", "302호"), 49.5, "대장에 동 이름이 비어 있음");
   assert.equal(find([row("102동", "1203호", 59)], "101동", "1203호"), null, "다른 동");
   assert.equal(find([row("101동", "1203호", 84), row("102동", "1203호", 59)], "", "1203"), null, "동을 안 적었는데 여러 동");
+});
+test("건축물대장 보기: 받은 값만, 같은 말은 한 번", () => {
+  const rows = Object.fromEntries(registerRows({ dongNm: "101동", mainPurps: "공동주택", etcPurps: "아파트", strct: "벽돌구조", etcStrct: "벽돌구조", grndFlr: 15, ugrndFlr: 0, totArea: 12450.6, archArea: null, useAprDay: "20100315", hhld: 120, ho: 0 }));
+  assert.deepEqual(rows, { "건물 이름": "101동", 용도: "공동주택 (아파트)", 구조: "벽돌구조", 층수: "지상 15층", 연면적: "12,450.6㎡", "세대·호수": "120세대", 사용승인일: "2010-03-15" });
 });

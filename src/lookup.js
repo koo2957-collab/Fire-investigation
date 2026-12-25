@@ -166,6 +166,19 @@ export function titleSummary(t) {
   const apr = approvalDate(t.useAprDay);
   return [t.dongNm || t.bldNm, use, strct, flr, t.totArea != null ? `연면적 ${fmtN(t.totArea)}㎡` : "", apr ? `사용승인 ${apr}` : ""].filter(Boolean).join(" · ");
 }
+// 건축물대장(표제부) 보기: [이름, 값] — 받은 값만
+export function registerRows(t) {
+  const both = (a, b) => [a, b && b !== a ? `(${b})` : ""].filter(Boolean).join(" ");
+  const n = (v, unit) => (v ? `${fmtN(v)}${unit}` : "");
+  return [
+    ["건물 이름", [t.bldNm, t.dongNm].filter(Boolean).join(" ")], ["도로명주소", t.newPlatPlc], ["지번", t.platPlc],
+    ["대장 종류", [t.regKind, t.mainAtch].filter(Boolean).join(" · ")], ["용도", both(t.mainPurps, t.etcPurps)],
+    ["구조", both(t.strct, t.etcStrct)], ["지붕", both(t.roof, t.etcRoof)],
+    ["층수", [t.grndFlr ? `지상 ${t.grndFlr}층` : "", t.ugrndFlr ? `지하 ${t.ugrndFlr}층` : ""].filter(Boolean).join(" / ")],
+    ["연면적", n(t.totArea, "㎡")], ["건축면적", n(t.archArea, "㎡")], ["세대·호수", [n(t.hhld, "세대"), n(t.ho, "호")].filter(Boolean).join(" · ")],
+    ["사용승인일", approvalDate(t.useAprDay) ?? ""],
+  ].filter(([, v]) => v);
+}
 export const periodLabel = (months) => {
   const s = [...months].sort();
   const f = (m) => `${m.slice(0, 4)}.${m.slice(4)}`;

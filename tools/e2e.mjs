@@ -7,15 +7,19 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
 
-const [browser, shotDir, url = "http://localhost:5173/"] = process.argv.slice(2);
+// 나눠서 동시에: 끝에 --part=1, --part=2, --part=3 (없으면 전부 차례로). 부분끼리는 서로 기대지 않는다.
+const partArg = Number(process.argv.find((a) => a.startsWith("--part="))?.slice(7)) || 0;
+const run = (n) => !partArg || partArg === n;
+const [browser, shotDir, url = "http://localhost:5173/"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 if (!browser || !shotDir) { console.error("사용: node tools/e2e.mjs <browser.exe> <shotDir> [url]"); process.exit(2); }
 mkdirSync(shotDir, { recursive: true });
-const port = 9333;
+const port = 9333 + partArg * 10;
+const relayPort = 8787 + partArg * 20;
 const profile = mkdtempSync(join(tmpdir(), "fd-e2e-"));
 const proc = spawn(browser, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--window-size=412,915", "--no-first-run", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 모의 중계 서버(인증키 없이 주소 연동 화면 점검)
-const relayProc = spawn(process.execPath, [fileURLToPath(new URL("./relay-dev.mjs", import.meta.url)), "--mock", "--port", "8787"], { stdio: "ignore" });
+const relayProc = spawn(process.execPath, [fileURLToPath(new URL("./relay-dev.mjs", import.meta.url)), "--mock", "--port", String(relayPort)], { stdio: "ignore" });
 
 let ws, seq = 0; const pending = new Map(); const problems = []; let chooser = null;
 
@@ -106,10 +110,15 @@ try {
   await send("Page.navigate", { url });
   await sleep(1500);
   await ev(HELPERS);
+  // 앱이 다 뜬 뒤에 시작한다(여러 부분을 동시에 돌리면 느릴 수 있다)
+  const ready = await ev(`for (let i = 0; i < 100 && !document.querySelector(".hero h1"); i++) await T.sleep(100); await T.sleep(300); return !!document.querySelector(".hero h1");`);
+  if (!ready) throw new Error("앱 첫 화면이 뜨지 않음");
+  let r;
+  if (run(1)) {
   await shot("01-list");
   const title = await ev(`return [document.title, document.querySelector(".hero h1").textContent, (await (await fetch("manifest.webmanifest")).json()).name].join("/");`);
   expect("제목: 탭·첫 화면·앱 이름 모두 화재피해액 계산기", title === "화재피해액 계산기/🔥 화재피해액 계산기/화재피해액 계산기", title);
-  let r = await ev(`const before = document.querySelector("main").innerText; await T.importFile('{"cases":[{"id":"home1","name":"빈 화면에서 가져옴","items":[]}]}');
+  r = await ev(`const before = document.querySelector("main").innerText; await T.importFile('{"cases":[{"id":"home1","name":"빈 화면에서 가져옴","items":[]}]}');
     const after = document.querySelector("main").innerText; const st = await import("/src/store.js"); await st.deleteCase("home1");
     location.hash = "#/settings"; await T.sleep(400); const off = T.btn("백업 내보내기").disabled; location.hash = "#/"; await T.sleep(400); return { before, after, off };`);
   expect("사건 없음: 첫 화면에서 백업 가져오기 → 목록 갱신, 내보내기는 꺼짐", r.before.includes("저장된 사건이 없습니다") && !r.before.includes("백업 내보내기") && r.after.includes("빈 화면에서 가져옴") && r.off, JSON.stringify(r));
@@ -291,20 +300,22 @@ try {
   expect("편집: 확인하면 고른 사건만 삭제하고 평소 목록으로", r.before.length > 3 && r.after.join() === r.before.filter((x) => x !== "가져온 사건" && !x.startsWith("지울 사건")).join() && r.plain && r.hash === "#/", JSON.stringify(r));
   await shot("12b-list-deleted");
 
+  }
+  if (run(2)) {
   // ── 4단계 주소 연동 (모의 중계 서버) ──
-  r = await ev(`location.hash = "#/settings"; await T.sleep(400); const a = [T.field("접근코드").checkVisibility(), document.querySelector("main").textContent.includes("중계"), document.querySelector("main .card h2").textContent]; await T.click("저장"); await T.sleep(300); return [...a, document.querySelector(".relay-state.bad").innerText.includes("접근코드를 넣으세요"), localStorage.getItem("fd.relayToken")].join();`);
+  r = await ev(`location.hash = "#/settings"; for (let i = 0; i < 50 && !T.field("접근코드"); i++) await T.sleep(100); await T.sleep(400); const a = [T.field("접근코드").checkVisibility(), document.querySelector("main").textContent.includes("중계"), document.querySelector("main .card h2").textContent]; await T.click("저장"); await T.sleep(300); return [...a, document.querySelector(".relay-state.bad").innerText.includes("접근코드를 넣으세요"), localStorage.getItem("fd.relayToken")].join();`);
   await shot("13c-relay-code");
   expect("설정: 맨 위에 접근코드만 보이고(중계 서버 말 없음), 비우고 저장하면 경고", r === "true,false,주소 연동,true,", r);
   await ev(`location.hash = "#/settings/relay"; await T.sleep(400); await T.type("중계 서버 주소", "http://localhost:8799"); await T.click("저장"); await T.sleep(1500); window.V0 = [document.querySelector(".relay-state.bad")?.innerText.replace(/\\s+/g, " "), localStorage.getItem("fd.relayUrl"), T.field("중계 서버 주소").querySelector("input").value];`);
   await shot("13a-relay-fail");
-  await ev(`await T.type("중계 서버 주소", "http://localhost:8787"); await T.click("저장"); await T.sleep(800); window.V = [document.querySelector(".toast:last-of-type")?.innerText, !!T.field("접근코드")];`);
+  await ev(`await T.type("중계 서버 주소", "http://localhost:${relayPort}"); await T.click("저장"); await T.sleep(800); window.V = [document.querySelector(".toast:last-of-type")?.innerText, !!T.field("접근코드")];`);
   r = await ev(`return document.querySelector("main").innerText;`);
   const conn = await ev(`location.hash = "#/"; await T.sleep(400); location.hash = "#/settings"; await T.sleep(900); V.push(document.querySelector(".relay-state.ok") ? "다시 열어도 연결됨" : "안 보임", !!T.field("접근코드"));
     await T.click("설정 변경"); V.push([...document.querySelectorAll(".relay .lbl")].map((x) => x.textContent).join(), document.querySelector("main").textContent.includes("중계"));
     location.hash = "#/settings/relay"; await T.sleep(900); await T.click("설정 변경"); V.push(T.field("중계 서버 주소").querySelector("input").value); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); return V.join(" | ");`);
-  expect("설정: 연결되면 알림·입력칸 접힘, 다시 열어도 연결됨, 설정 변경을 눌러도 접근코드만", conn === "✅ 연결을 확인하고 저장했습니다 | false | 다시 열어도 연결됨 | false | 접근코드 | false | http://localhost:8787", conn);
+  expect("설정: 연결되면 알림·입력칸 접힘, 다시 열어도 연결됨, 설정 변경을 눌러도 접근코드만", conn === "✅ 연결을 확인하고 저장했습니다 | false | 다시 열어도 연결됨 | false | 접근코드 | false | http://localhost:" + relayPort, conn);
   const bad = await ev(`location.hash = "#/settings/relay"; await T.sleep(900); await T.click("설정 변경"); await T.type("중계 서버 주소", "http://localhost:8799"); await T.click("저장"); await T.sleep(1500); V0.push(document.querySelector(".relay-state.bad")?.innerText.includes("그대로 있습니다"), localStorage.getItem("fd.relayUrl")); location.hash = "#/"; await T.sleep(300); location.hash = "#/settings"; await T.sleep(900); V0.push(!!document.querySelector(".relay-state.ok")); return V0;`);
-  expect("설정: 연결이 안 되면 경고하고 저장하지 않음, 전 설정 유지", bad[0]?.includes("연결되지 않아 저장하지 않았습니다") && !bad[1] && bad[2] === "http://localhost:8799" && bad[3] === true && bad[4] === "http://localhost:8787" && bad[5] === true, JSON.stringify(bad));
+  expect("설정: 연결이 안 되면 경고하고 저장하지 않음, 전 설정 유지", bad[0]?.includes("연결되지 않아 저장하지 않았습니다") && !bad[1] && bad[2] === "http://localhost:8799" && bad[3] === true && bad[4] === `http://localhost:${relayPort}` && bad[5] === true, JSON.stringify(bad));
   expect("설정: 중계 서버 연결 확인(모의 자료 표시)", r.includes("연결됨") && r.includes("모의 자료"), r.slice(0, 300));
   await shot("13-settings");
   await ev(`location.hash = "#/"; await T.sleep(400); await T.click("새 사건"); await T.sleep(400); await T.type("대상명", "주소 연동 시험");
@@ -431,10 +442,10 @@ try {
   await shot("27-car-gens");
   r = await ev(`await T.opt("쏘나타 DN8·디 엣지"); await T.sleep(300); const hash = location.hash.split("/").pop(); const price = T.field("시중매매가").querySelector("input").value; const box = document.querySelector(".vbox").innerText; const links = [...document.querySelectorAll(".vbox a")].map((a) => a.href).join(" "); const src = !!document.querySelector(".psrc");
     return { hash, price, box, links, src, title: document.querySelector(".topbar h1").textContent };`);
-  expect("모델을 고르면 금액은 비어 있고 보험개발원 안내·링크, 근거는 아직 안 물음", r.hash === "price" && r.price === "" && r.box.includes("보험개발원에서 가격을 조회해서 입력하세요") && !r.box.includes("세금") && r.links.includes("kidi.or.kr") && r.links.includes("car365.go.kr") && !r.src && r.title.includes("쏘나타"), JSON.stringify(r));
+  expect("모델을 고르면 금액은 비어 있고 보험개발원 안내·링크, 근거는 아직 안 물음", r.hash === "price" && r.price === "" && r.box.includes("보험개발원에서 가격을 조회해서 입력하세요") && r.box.includes("세금 기준 금액 넣기") && r.links.includes("kidi.or.kr") && r.links.includes("car365.go.kr/ccpt/cmmn/menu/redirectMenu.do?menuId=M630101000") && !r.src && r.title.includes("쏘나타"), JSON.stringify(r));
   await shot("28-car-price");
-  r = await ev(`const st = await import("/src/store.js"); await T.page("lossRate"); await T.type("손해율", "100"); await T.sleep(700); const cs = await st.getCase("car1"); const empty = cs.items[0].price; Object.assign(cs.items[0], { price: 6000, vref: { amount: 6000, text: "예전 판 금액" } }); await st.putCase(cs); location.hash = "#/"; await T.sleep(400); location.hash = "#/case/car1/item/" + cs.items[0].id + "/price"; await T.sleep(500); const old = document.querySelector(".vbox").innerText; await T.page("check"); const check = document.querySelector("main").innerText.replace(/\\s+/g, " "); location.hash = "#/case/car1/entry"; await T.sleep(400); const entry = document.querySelector("main").innerText; location.hash = "#/case/car1/report"; await T.sleep(600); return { empty, old, check, entry, paper: document.querySelector(".paper").innerText };`);
-  expect("예전 판에서 저장한 세금 기준 금액은 화면·요약표·조사서에 표시", r.empty == null && r.old.includes("세금 기준 금액") && [r.check, r.entry, r.paper].every((x) => x.includes("시세 확인 필요")) && r.check.includes("2019년식"), JSON.stringify(r).slice(0, 1200));
+  r = await ev(`const st = await import("/src/store.js"); await T.page("lossRate"); await T.type("손해율", "100"); await T.sleep(700); const empty = (await st.getCase("car1")).items[0].price; await T.page("price"); await T.click("세금 기준 금액 넣기"); await T.sleep(500); const tax = Number(T.field("시중매매가").querySelector("input").value); const old = document.querySelector(".vbox").innerText; await T.page("check"); const check = document.querySelector("main").innerText.replace(/\\s+/g, " "); location.hash = "#/case/car1/entry"; await T.sleep(400); const entry = document.querySelector("main").innerText; location.hash = "#/case/car1/report"; await T.sleep(600); return { empty, tax, old, check, entry, paper: document.querySelector(".paper").innerText };`);
+  expect("단추를 눌러야만 세금 기준 금액이 들어가고 화면·요약표·조사서에 표시", r.empty == null && r.tax > 5000 && r.tax < 9000 && r.old.includes("세금 기준 금액") && [r.check, r.entry, r.paper].every((x) => x.includes("시세 확인 필요")) && r.check.includes("2019년식"), JSON.stringify(r).slice(0, 1200));
   r = await ev(`const st = await import("/src/store.js"); const id = (await st.getCase("car1")).items[0].id; location.hash = "#/case/car1/item/" + id + "/price"; await T.sleep(400);
     await T.type("시중매매가", "750"); const warn = document.querySelector(".vbox").innerText; await T.type("시중매매가", "7500"); await T.click("보험개발원 차량기준가액"); await T.sleep(200); await T.page("check"); const check = document.querySelector("main").innerText.replace(/\\s+/g, " ");
     location.hash = "#/case/car1/entry"; await T.sleep(400); const entry = document.querySelector("main").innerText.replace(/\\s+/g, " "); location.hash = "#/case/car1/report"; await T.sleep(600); return { warn, check, entry, paper: document.querySelector(".paper").innerText };`);
@@ -461,6 +472,28 @@ try {
     const orig = window.confirm; let msg = ""; window.confirm = (m) => { msg = m; return false; }; await T.click("사건 삭제"); await T.sleep(300); const kept = !!(await st.getCase("del1"));
     window.confirm = () => true; await T.click("사건 삭제"); await T.sleep(700); window.confirm = orig; return { msg, kept, gone: !(await st.getCase("del1")), hash: location.hash };`);
   expect("결과 화면 사건 삭제: 취소하면 유지, 확인하면 삭제 후 목록", r.msg.includes("결과에서 지울 사건") && r.msg.includes("현장사진") && r.kept && r.gone && r.hash === "#/", JSON.stringify(r));
+
+  }
+  if (run(3)) {
+  await ev(`localStorage.setItem("fd.relayUrl", "http://localhost:${relayPort}"); location.hash = "#/"; await T.sleep(300);`);
+  await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "keep1", name: "보관 시험", fireDate: "2026-12-20", cats: ["furniture"], items: [{ id: "k1", category: "furniture", method: "individual", label: "책상", price: 100, qty: 1, elapsed: 1, life: 5, lossRate: 100 }] });`);
+  // 공공 서버 오류: 한 번은 저절로 다시, 그래도 안 되면 눈에 띄는 안내와 [다시 조회]
+  r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "fail1", name: "조회 실패", fireDate: "2026-12-23", items: [], cats: ["building"] });
+    window.F0 = window.fetch; window.FN = { building: 0, trades: 0 }; window.FAIL = { building: 2, trades: 0 };
+    window.fetch = (u, o) => { const k = String(u).includes("/building?") ? "building" : String(u).includes("/trades?") ? "trades" : null; if (k) { FN[k]++; if (FAIL[k] > 0) { FAIL[k]--; return Promise.resolve(Response.json({ error: "공공 API 응답 오류 500" }, { status: 502 })); } } return F0(u, o); };
+    location.hash = "#/case/fail1/s/info"; await T.sleep(400); await T.click("🔍 조회"); await T.sleep(200); document.querySelector(".sheet .search").value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800);
+    document.querySelector(".sheet .list .row").click(); await T.sleep(2600); const b = document.querySelector(".site-fail .btn.primary");
+    return { n: FN.building, text: document.querySelector(".card.site").innerText, seen: b?.checkVisibility(), label: b?.textContent, wide: b?.getBoundingClientRect().width > 250, count: [...document.querySelectorAll(".card.site button")].filter((x) => x.textContent.includes("다시 조회")).length };`);
+  expect("건축물대장 오류: 저절로 한 번 더, 안내와 큰 [다시 조회] 단추가 바로 보임", r.n === 2 && r.seen && r.wide && r.count === 1 && r.label === "🔄 다시 조회" && r.text.includes("건축물대장 정보를 가져오지 못했습니다") && r.text.includes("다시 조회해 보세요") && r.text.includes("511만원"), JSON.stringify(r));
+  await shot("30-site-fail");
+  r = await ev(`FAIL.building = 1; await T.click("다시 조회"); await T.sleep(2600); const text = document.querySelector(".card.site").innerText; const fail = !!document.querySelector(".site-fail"); const plain = T.btn("다시 조회", document.querySelector(".card.site")).checkVisibility();
+    await T.click("건축물대장 보기"); await T.sleep(200); return { n: FN.building, text, fail, plain, reg: document.querySelector(".sheet .register").innerText.replace(/\\s+/g, " "), links: [...document.querySelectorAll(".sheet a")].map((a) => a.href).join(" ") };`);
+  expect("다시 조회 → 채워지고 안내 사라짐, 단추는 '더 보기' 밖에", r.n === 4 && !r.fail && r.plain && r.text.includes("경과연수 16년"), JSON.stringify(r));
+  expect("건축물대장 보기: 표제부 내용과 공식 열람 사이트", r.reg.includes("철근콘크리트구조") && r.reg.includes("12,450.6㎡") && r.reg.includes("2010-03-15") && r.links.includes("gov.kr") && r.links.includes("eais.go.kr"), JSON.stringify(r));
+  await shot("31-register");
+  r = await ev(`history.back(); await T.sleep(400); location.hash = "#/case/fail1/s/info"; await T.sleep(400); FAIL.building = 9; FAIL.trades = 9; await T.click("다시 조회", document.querySelector(".card.site")); await T.sleep(1800); const x = document.querySelector(".card.site").innerText;
+    window.fetch = F0; const st = await import("/src/store.js"); await st.deleteCase("fail1"); location.hash = "#/"; await T.sleep(400); return x;`);
+  expect("다시 조회가 또 실패해도 있던 자료는 그대로", r.includes("경과연수 16년") && r.includes("511만원"), r);
 
   // 사건이 많을 때: 20건씩 더 보기, 검색, 검색을 바꿔도 선택 유지, 고른 것만 삭제
   r = await ev(`const st = await import("/src/store.js"); window.L0 = (await st.allCases()).length;
@@ -551,6 +584,7 @@ try {
   expect("조사서: 환입금액 공제·기타 재구입비 행", r.includes("환입금액 300천원을 피해액에서 공제") && /간판[\s\S]*1,000[\s\S]*55/.test(r), r.slice(0, 200));
   await ev(`const st = await import("/src/store.js"); await st.deleteCase("audit1"); location.hash = "#/"; await T.sleep(300);`);
 
+  }
   // 서비스워커
   const sw = await ev(`await T.sleep(500); return !!(navigator.serviceWorker && navigator.serviceWorker.controller || (await navigator.serviceWorker.getRegistration()));`);
   expect("서비스워커 등록", sw, String(sw));
