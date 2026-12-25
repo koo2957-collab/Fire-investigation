@@ -124,9 +124,13 @@ try {
   r = await ev(`return document.querySelector(".stephead").innerText.replace(/\\s+/g, " ") + " | " + document.querySelectorAll(".cat.on").length + " | " + document.querySelector(".stepnav .primary").textContent;`);
   expect("피해대상 3개 고름 → 2/6 '무엇이 탔나요?' · 다음: 건물", r.startsWith("2 / 6") && r.includes("무엇이 탔나요") && r.includes("| 3 |") && r.endsWith("다음: 건물"), r);
   await shot("02-pick");
+  r = await ev(`const st = await import("/src/store.js"); const id = location.hash.split("/")[2]; const n = async () => (await st.getCase(id)).items.length;
+    await T.next(); const h1 = location.hash, n1 = await n(); const addr = !!T.btn("주소로 자동 채우기"); await T.back(); const h2 = location.hash, n2 = await n();
+    await T.step("pick"); await T.next(); location.hash = "#/"; await T.sleep(500); const n3 = await n(); location.hash = "#/case/" + id + "/s/pick"; await T.sleep(400); return { h1, n1, addr, h2, n2, n3 };`);
+  expect("다음 → 빈 목록 없이 첫 질문, 입력 없이 나가면(뒤로·첫 화면) 빈 항목이 사라짐", r.h1.endsWith("/what") && r.n1 === 1 && r.addr && r.h2.endsWith("/s/building") && r.n2 === 0 && r.n3 === 0, JSON.stringify(r));
 
   // 건물: 한 질문씩 — 무엇 → 산정방식 → 신축단가 → 소실면적 → 경과연수 → 내용연수 → 손해율 → 확인 (8개)
-  await ev(`await T.next(); await T.click("건물 추가"); await T.sleep(300);`);
+  await ev(`await T.next(); await T.sleep(300);`);
   r = await ev(`return document.querySelector(".stephead").innerText.replace(/\\s+/g, " ");`);
   expect("건물 질문 1 / 8 '어떤 건물 피해인가요?'", r.startsWith("1 / 8") && r.includes("어떤 건물 피해인가요"), r);
   await ev(`await T.type("설명(품명·위치)", "00층 000호 내부");`);
@@ -165,16 +169,16 @@ try {
   expect("저장 → 건물 목록(1건·소계)·'하나 더 추가'", r.includes("/s/building") && r.includes("건물 1건") && r.includes("하나 더 추가"), r.slice(0, 300));
 
   // 부대설비 (간이): 건물 단가 가져오기 → 면적 → 설비 구성 → 연수 → 손해율
-  await ev(`await T.next(); await T.click("부대설비 추가"); await T.sleep(300); await T.next(); await T.opt("간이(재설비비율)");
+  await ev(`await T.next(); await T.sleep(300); await T.next(); await T.opt("간이(재설비비율)");
     document.querySelector(".inpick .list .row").click(); await T.sleep(400);
     await T.type("소실면적", "66"); await T.next(); document.querySelector(".opts .opt").click(); await T.sleep(400);
-    await T.type("경과연수", "10"); await T.next(); await T.next(); await T.loss("100%");`);
+    await T.type("경과연수", "10"); await T.next(); await T.loss("100%");`);
   r = await ev(`return location.hash + " | " + T.result();`);
   expect("부대설비 2,075천원", r.includes("/check") && r.includes("2,075"), r);
   await shot("05-facility");
 
   // 가재도구 (간이): 주택종류 → 상태 → 면적 → 인원 → ㎡당 가격 → 손해율
-  await ev(`await T.finish(); await T.next(); await T.click("가재도구 추가"); await T.sleep(300); await T.next(); await T.opt("간이평가");
+  await ev(`await T.finish(); await T.next(); await T.sleep(300); await T.next(); await T.opt("간이평가");
     document.querySelector(".opts .opt").click(); await T.sleep(400); await T.opt("중");
     await T.type("주택면적", "66"); await T.next(); await T.type("거주인원", "3"); await T.next(); await T.type("㎡당 주택가격", "400"); await T.next(); await T.loss("100%");`);
   r = await ev(`return T.result();`);
@@ -264,7 +268,7 @@ try {
     HTMLAnchorElement.prototype.click = function () { if (this.download) { file = this.download; return; } return orig.call(this); };
     try { await T.click("백업 내보내기"); await T.sleep(300); } finally { HTMLAnchorElement.prototype.click = orig; }
     return { home, before, file, after: document.querySelector("main").innerText, day: new Date().toLocaleDateString("sv-SE") };`);
-  expect("백업은 설정에만 있고, 내보내면 마지막 백업 날짜 표시", !r.home.includes("백업") && r.before.includes("마지막 백업: 없음") && r.file.startsWith("화재피해액-백업-") && r.after.includes("마지막 백업: " + r.day), JSON.stringify(r));
+  expect("백업은 설정에만 있고, 내보내면 마지막 백업 날짜 표시", !r.home.includes("백업 내보내기") && !r.home.includes("지금 백업") && r.before.includes("마지막 백업: 없음") && r.file.startsWith("화재피해액-백업-") && r.after.includes("마지막 백업: " + r.day), JSON.stringify(r));
   await shot("12-settings-backup");
   await ev(`await T.importFile(${JSON.stringify(JSON.stringify(backup))});`);
   r = await ev(`return location.hash + document.querySelector("main").innerText;`);
@@ -320,6 +324,9 @@ try {
   r = await ev(`return T.result();`);
   // 별표4 아파트 초고층형(1) 921천원/㎡, 내용연수 50, 경과 16 → 잔가율 74.4%
   expect("건물: 921 × 66 × 74.4% × 40% = 18,090", r.includes("74.4%") && r.includes("18,090"), r);
+  r = await ev(`const main = document.querySelector("main").innerText.replace(/\\s+/g, " "); await T.page("what"); const head = document.querySelector(".stephead").innerText.replace(/\\s+/g, " "); const seen = []; for (let i = 0; i < 9 && !location.hash.endsWith("/check"); i++) { seen.push(location.hash.split("/").pop()); await T.next(); } return { main, head, seen };`);
+  expect("건물: 경과연수·내용연수는 묻지 않아 6단계, 확인 화면에 출처 표시", r.head.startsWith("1 / 6") && !r.seen.includes("elapsed") && !r.seen.includes("life") && r.main.includes("🏢 주소 조회값") && r.main.includes("📖 표에서 가져옴"), JSON.stringify(r));
+  await shot("15b-check-known");
   await ev(`await T.finish(); await T.step("info"); await T.click("동·호 넣기"); await T.sleep(200);
     const hoI = T.field("호").querySelector("input"); hoI.value = "1203"; await T.click("찾기", document.querySelector(".sheet .btn.primary").parentElement); await T.sleep(800);`);
   r = await ev(`return document.querySelector(".card.site").innerText;`);
@@ -328,7 +335,7 @@ try {
   r = await ev(`return document.querySelector(".card.site").innerText;`);
   expect("공시지가 2,350,000원/㎡ (참고)", r.includes("2,350,000원/㎡"), r);
   await shot("16-site-full");
-  await ev(`await T.step("householdGoods"); await T.click("＋ 가재도구 추가"); await T.sleep(400); await T.page("state"); await T.opt("중"); await T.page("persons"); await T.type("거주인원", "3");
+  await ev(`await T.step("householdGoods"); await T.click("＋ 가재도구 추가"); await T.sleep(400); window.HH = document.querySelector(".stephead").innerText.replace(/\\s+/g, " "); await T.page("state"); await T.opt("중"); await T.page("persons"); await T.type("거주인원", "3");
     await T.page("priceManwon");`); await shot("16b-auto-price"); await ev(`window.V = [T.field("㎡당 주택가격").querySelector("input").value]; await T.page("areaM2"); V.push(T.field("주택면적").querySelector("input").value);
     await T.page("houseType"); V.push(document.querySelector(".opt.on strong")?.textContent);`);
   r = await ev(`return V.join(" | ");`);
@@ -342,6 +349,8 @@ try {
     await T.step("info"); await T.click("다시 조회"); await T.sleep(1500); const back = (await st.getCase(id)).items.find((i) => i.category === "householdGoods").priceManwon;
     await T.step("householdGoods"); document.querySelector(".list .row").click(); await T.sleep(400); return out + "/" + back;`);
   expect("직접 고친 값(600)은 다시 조회해도 그대로, 비우면 자동값(511) 복귀", kept === "600/84.97/true/511", kept);
+  const hh = await ev(`return HH;`);
+  expect("가재도구: 주택종류·면적·가격을 알면 6단계", hh.startsWith("1 / 6"), hh);
   expect("가재도구: 주택가격 511·면적 84.97·아파트 자동 입력", r.startsWith("511 | 84.97 | 아파트") && r.includes("천원"), r);
   await ev(`await T.finish(); location.hash = T.base() + "/report"; await T.sleep(700);`);
   r = await ev(`return document.querySelector(".paper").innerText;`);
@@ -468,6 +477,23 @@ try {
     location.hash = "#/settings"; await T.sleep(300); location.hash = "#/"; await T.sleep(400);
     return { on, label, msg, n: left.length, gone: !left.includes("many5") && !left.includes("many6"), L0, noSearch: !document.querySelector(".cases .search"), end: rowsN() };`);
   expect("검색을 바꿔도 선택 유지, 고른 2건만 삭제, 10건 이하면 검색 칸 없음", r.on === "true" && r.label === "선택한 2건 삭제" && r.msg.includes("많은 사건 05") && r.msg.includes("많은 사건 06") && r.gone && r.n === r.L0 + 22 && r.noSearch && r.end === r.L0, JSON.stringify(r));
+
+  // 항목 화면에서 주소 조회 → 그 항목과 다음 항목에 함께 적용
+  r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "late1", name: "나중에 주소", fireDate: "2026-12-23", items: [], cats: ["building", "facility"] });
+    location.hash = "#/case/late1/s/pick"; await T.sleep(400); await T.next(); await T.type("설명(품명·위치)", "안방"); await T.click("주소로 자동 채우기"); await T.sleep(200);
+    document.querySelector(".sheet .search").value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800); document.querySelector(".sheet .list .row").click(); await T.sleep(1500);
+    const hash = location.hash, head = document.querySelector(".stephead").innerText.replace(/\\s+/g, " "), box = document.querySelector("main").innerText, open = !!document.querySelector(".card.site"), kept = T.field("설명(품명·위치)").querySelector("input").value; const a = (await st.getCase("late1")).items[0].elapsed;
+    return { hash, head, open, kept, a, box: box.includes("주소 조회값") };`);
+  await shot("29-item-address");
+  const late = await ev(`const st = await import("/src/store.js"); await T.step("building"); await T.next(); const f = (await st.getCase("late1")).items.find((x) => x.category === "facility"); await st.deleteCase("late1"); return f?.elapsed;`);
+  expect("항목 화면에서 주소 조회: 입력은 그대로, 경과 16년이 건물·부대설비에 함께 들어감", r.hash.endsWith("/what") && r.box && r.open && r.kept === "안방" && r.a === 16 && late === 16, JSON.stringify({ ...r, late }));
+
+  // 백업 알림
+  r = await ev(`const L = localStorage; L.setItem("fd.lastBackup", "2026-01-02T00:00:00.000Z"); const home = async () => { location.hash = "#/settings"; await T.sleep(500); const keep = document.querySelector(".keep").textContent; location.hash = "#/"; await T.sleep(500); return [!!document.querySelector(".remind"), keep]; };
+    const [on, keep] = await home(); const text = document.querySelector(".remind")?.innerText; return { on, keep, text };`);
+  await shot("30-backup-remind");
+  const later = await ev(`await T.click("나중에"); const now = !!document.querySelector(".remind"); location.hash = "#/settings"; await T.sleep(400); location.hash = "#/"; await T.sleep(500); return [now, !!document.querySelector(".remind")].join();`);
+  expect("백업 알림: 오래되면 첫 화면에 나오고 '나중에'로 쉼, 설정에 보관 상태", r.on && r.text.includes("2026-01-02") && r.keep.length > 10 && later === "false,false", JSON.stringify({ ...r, later }));
 
   // 서비스워커
   const sw = await ev(`await T.sleep(500); return !!(navigator.serviceWorker && navigator.serviceWorker.controller || (await navigator.serviceWorker.getRegistration()));`);

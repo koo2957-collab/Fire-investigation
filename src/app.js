@@ -7,6 +7,7 @@ import * as store from "./store.js";
 import { relay, relaySettings, saveRelaySettings } from "./api.js";
 import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan, kstStamp } from "./photo.js";
 import { VEHICLE_SOURCES, VEHICLE_LINKS, flattenVehicles, searchVehicles, standardPrice, yearOf, priceLooksOff, isTaxPrice, TAX_NOTE } from "./vehicle.js";
+import { markDraft, dropBlank, known, needBackup } from "./flow.js";
 import { MODELS, MAKERS, yearsOf, modelsOf } from "./vehicleModels.js";
 import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, unitQueries, matchUnits, houseTypeOf, titleSummary, periodLabel, siteTitle, syncPrefill, isAuto } from "./lookup.js";
 
@@ -90,10 +91,12 @@ function caseResult(c) {
 // ── 사건 목록 ─────────────────────────────────────────
 async function viewList() {
   const cases = await store.allCases();
+  for (const c of cases) if (dropBlank(c)) await store.putCase(c);
   mount(
     h("header", { class: "hero" }, h("a", { class: "hero-set", href: "#/settings" }, "⚙ 설정"), h("h1", {}, "🔥 화재피해액 계산기"), h("p", {}, "현장 입력용 · 2026 산정매뉴얼 기준")),
     h("main", { class: "page" },
       h("button", { class: "btn primary big", onclick: newCase }, "+ 새 사건"),
+      backupAlert(cases),
       cases.length === 0 ? h("div", { class: "empty" }, h("p", {}, "저장된 사건이 없습니다."), h("button", { type: "button", class: "linkbtn", onclick: importBackup }, "백업 가져오기")) :
         caseList(cases),
       disclaimer()));
@@ -160,6 +163,7 @@ async function newCase() {
   listState.q = "";
   const c = { id: store.newId(), name: "", fireDate: today(), address: "", memo: "", items: [], cats: [], createdAt: new Date().toISOString() };
   await store.putCase(c);
+  store.keepData();
   go(stepHash(c, "info"));
 }
 
@@ -254,7 +258,8 @@ function viewCaseStep(c, key) {
       progress(i + 1, steps.length)),
     h("main", { class: "page with-nav" }, head, body, disclaimer()),
     stepNav({
-      next: nxt ? stepHash(c, nxt.key) : `#/case/${c.id}/report`,
+      // 아직 입력한 것이 없는 대상이면 빈 목록 대신 바로 첫 질문으로
+      next: nxt && CAT[nxt.key] && !c.items.some((x) => x.category === nxt.key) ? () => addItem(c, nxt.key) : nxt ? stepHash(c, nxt.key) : `#/case/${c.id}/report`,
       nextLabel: nxt ? `다음: ${nxt.label}` : "📄 조사서 보기",
       info,
     }));
@@ -311,6 +316,7 @@ async function addItem(c, catId, method) {
   applyDefaults(it);
   c.items.push(it);
   syncSite(c, it);
+  markDraft(it);
   await store.putCase(c);
   go(itemHash(c, it, "what"));
 }
@@ -444,12 +450,14 @@ function viewItemStep(c, itemId, qKey) {
   if (!it) return location.replace(stepHash(c, "done"));
   const cat = CAT[it.category];
   const save = () => store.putCase(c);
-  const qs = itemQuestions(it);
-  const i = Math.max(0, qs.findIndex((q) => q.key === (qKey ?? "what")));
+  const cur = qKey ?? "what";
+  const all = itemQuestions(it);
+  const qs = all.filter((q) => q.key === cur || !known(c, it, q.key));
+  const i = Math.max(0, qs.findIndex((q) => q.key === cur));
   const q = qs[i];
   const back = stepHash(c, it.category);
   // 산정방식을 바꾸면 질문 목록이 달라지므로 넘어갈 때 다시 계산한다
-  const nextHash = () => { const now = itemQuestions(it); const k = now.findIndex((x) => x.key === q.key); return k >= 0 && k < now.length - 1 ? itemHash(c, it, now[k + 1].key) : back; };
+  const nextHash = () => { const now = itemQuestions(it); const k = now.findIndex((x) => x.key === q.key); const n = k < 0 ? null : now.slice(k + 1).find((x) => !known(c, it, x.key)); return n ? itemHash(c, it, n.key) : back; };
   const advance = () => setTimeout(() => go(nextHash()), 160);
 
   const info = h("div", { class: "navinfo" });
@@ -465,7 +473,7 @@ function viewItemStep(c, itemId, qKey) {
   const body = q.key === "what" ? whatQ(c, it, save)
     : q.key === "method" ? methodQ(c, it, save, advance)
     : q.key === "car" ? carQ(c, it, onChange, again, advance)
-    : q.key === "check" ? checkPage(c, it, qs)
+    : q.key === "check" ? checkPage(c, it, all)
     : fieldQ(c, it, q.field, onChange, again, advance);
   const last = i === qs.length - 1;
   mount(
@@ -477,8 +485,19 @@ function viewItemStep(c, itemId, qKey) {
   drawInfo();
 }
 
+const SITE_CATS = new Set(["building", "facility", "householdGoods"]);
+let siteOpen = null; // 항목 화면에서 조회했으면 동·호를 고르도록 펼쳐 둔다
+function siteBox(c, it) {
+  if (!SITE_CATS.has(it.category)) return null;
+  if (!c.site) return h("section", { class: "card" }, h("button", { type: "button", class: "btn", onclick: () => { siteOpen = c.id; addressSheet(c); } }, "🏢 주소로 자동 채우기"),
+    h("small", { class: "hint" }, "한 번 조회하면 건물·부대설비·가재도구에 함께 적용됩니다."));
+  const t = siteTitle(c.site), u = c.site.unit;
+  return h("details", { class: "manual", open: siteOpen === c.id ? true : null, ontoggle: (e) => { siteOpen = e.currentTarget.open ? c.id : null; } },
+    h("summary", {}, `🏢 주소 조회값: ${u ? [u.dongNm, u.hoNm].filter(Boolean).join(" ") : t?.dongNm || t?.bldNm || c.site.juso.roadAddr}`), siteCard(c));
+}
 function whatQ(c, it, save) {
   return [
+    siteBox(c, it),
     field("설명(품명·위치)", h("input", { class: "bigin", value: it.label, placeholder: whatEx(it), oninput: (e) => { it.label = e.target.value; save(); } }),
       h("small", { class: "hint" }, "조사서에 적힐 이름입니다. 비워 두어도 됩니다.")),
     photoStrip(c, it, save),
@@ -516,7 +535,7 @@ function fieldQ(c, it, f, onChange, again, advance) {
 
 // 표에서 고르는 질문: 표를 화면 안에 펼쳐 분류 → 행 순서로 고른다. 고르면 다음 질문으로.
 function pickerQ(c, it, f, onChange, again, advance) {
-  const choose = (p) => { Object.assign(it, p); onChange(); advance(); };
+  const choose = (p) => { Object.assign(it, p); if (p.life != null && f.k !== "life") it.pickedLife = p.life; onChange(); advance(); };
   const has = it[f.k] != null;
   const chooser = h("div", { class: "inpick" });
   const autoKeys = methodOf(it).fields.filter((x) => AUTO_TEXT.has(x.k)).map((x) => x.k);
@@ -555,6 +574,7 @@ function lossQ(it, f, onChange, again, advance) {
 }
 
 function checkPage(c, it, qs) {
+  const all0 = qs.filter((q) => q.field);
   const t = tryCalc(it);
   const m = methodOf(it);
   // 채울 질문: 오류가 난 칸 → 그 질문, 표에서 채우는 글자 칸이면 표 질문
@@ -572,7 +592,7 @@ function checkPage(c, it, qs) {
     qs.filter((q) => q.field).map((q) => {
       const v = shownValue(it, q.field);
       const src = q.field.picker && pickerMainKey(q.field.picker) === q.field.k ? [it.use, it.struct, it.kind, it.industry].filter(Boolean).join(" · ") : "";
-      return row(q.key, q.field.label, v == null ? (q.field.type === "text" ? "(비움)" : "미입력") : src ? `${v} (${src})` : v, v == null && q.field.type !== "text");
+      return row(q.key, q.field.label + (isAuto(it, q.key) ? " · 🏢 주소 조회값" : known(c, it, q.key) ? it.category === "facility" && it.pickedLife ? " · 📖 단가와 함께 가져옴" : " · 📖 표에서 가져옴" : ""), v == null ? (q.field.type === "text" ? "(비움)" : "미입력") : src ? `${v} (${src})` : v, v == null && q.field.type !== "text");
     }));
   return [
     t.ok
@@ -580,6 +600,7 @@ function checkPage(c, it, qs) {
           h("p", { class: "formula" }, t.res.formula), t.warnings.map((w) => h("p", { class: "warn" }, "⚠ ", w)))
       : h("section", { class: "card rescard bad" }, h("p", { class: "need" }, t.error),
           fix ? h("a", { class: "btn primary", href: itemHash(c, it, fix.key) }, `'${fix.label}' 채우러 가기 ›`) : null),
+    all0.some((q) => known(c, it, q.key)) ? h("p", { class: "hint" }, "🏢·📖 표시는 묻지 않고 채운 값입니다. 다르면 눌러서 고치세요.") : null,
     summary,
     photoStrip(c, it, () => store.putCase(c)),
     field("산출과정 메모", h("textarea", { rows: 3, value: it.note ?? "", placeholder: noteEx(it), oninput: (e) => { it.note = e.target.value; store.putCase(c); } }),
@@ -587,7 +608,7 @@ function checkPage(c, it, qs) {
     h("button", { class: "btn big add", onclick: () => addItem(c, it.category, it.method) }, `＋ ${CAT[it.category].name} 하나 더 추가`),
     h("div", { class: "actions two" },
       h("button", { class: "btn", onclick: async () => {
-        const cp = structuredClone(it); cp.id = store.newId(); delete cp.photoIds;
+        const cp = structuredClone(it); cp.id = store.newId(); delete cp.photoIds; delete cp.draft;
         c.items.splice(c.items.indexOf(it) + 1, 0, cp); await store.putCase(c);
         toast("복제했습니다. 다른 점만 고치세요."); go(itemHash(c, cp, "what"));
       } }, "복제 (같은 것 하나 더)"),
@@ -638,7 +659,7 @@ function viewItemAll(c, itemId) {
       field("산출과정 메모", h("textarea", { rows: 3, value: it.note ?? "", placeholder: noteEx(it), oninput: (e) => { it.note = e.target.value; save(); } }),
         h("small", { class: "hint" }, "조사서의 산출과정에 그대로 들어갑니다. 단가·잔가율·손해율 근거는 자동으로 적힙니다.")),
       h("div", { class: "actions" },
-        h("button", { class: "btn", onclick: async () => { const cp = structuredClone(it); cp.id = store.newId(); delete cp.photoIds; c.items.splice(c.items.indexOf(it) + 1, 0, cp); await save(); go(itemHash(c, cp, "all")); } }, "복제"),
+        h("button", { class: "btn", onclick: async () => { const cp = structuredClone(it); cp.id = store.newId(); delete cp.photoIds; delete cp.draft; c.items.splice(c.items.indexOf(it) + 1, 0, cp); await save(); go(itemHash(c, cp, "all")); } }, "복제"),
         h("button", { class: "btn danger", onclick: async () => { if (confirm("이 항목을 삭제할까요?")) { c.items.splice(c.items.indexOf(it), 1); await save(); await store.deletePhotos((ph) => ph.itemId === it.id, c.id); go(stepHash(c, it.category)); } } }, "삭제"),
         h("button", { class: "btn primary", onclick: () => go(stepHash(c, it.category)) }, "완료")),
       disclaimer()),
@@ -1565,16 +1586,38 @@ function shopSheet(c, it, tb, patch) {
 // ── 설정 ──────────────────────────────────────────────
 // 설정 화면의 백업 칸 — 모든 사건 내보내기·가져오기
 const LAST_BACKUP = "fd.lastBackup";
+const SNOOZE = "fd.backupSnooze";
+async function backupAll(cases) {
+  if (!(await exportCases(cases, `화재피해액-백업-${today()}.json`))) return false;
+  localStorage.setItem(LAST_BACKUP, new Date().toISOString());
+  return true;
+}
+// 첫 화면: 백업한 지 오래됐을 때만 나온다. '나중에'를 누르면 7일 동안 쉰다.
+function backupAlert(cases) {
+  const last = localStorage.getItem(LAST_BACKUP);
+  if (!needBackup(cases, last, localStorage.getItem(SNOOZE))) return null;
+  const box = h("section", { class: "card remind" },
+    h("p", {}, last ? `💾 마지막 백업이 ${kstStamp(last).slice(0, 10)}입니다.` : "💾 아직 백업한 적이 없습니다.", " 사건은 이 기기에만 있으니 파일로 내보내 두세요."),
+    h("div", { class: "actions two" },
+      h("button", { type: "button", class: "btn", onclick: async () => { if (await backupAll(cases)) { box.remove(); toast("백업 파일을 내보냈습니다"); } } }, "지금 백업"),
+      h("button", { type: "button", class: "btn ghost", onclick: () => { localStorage.setItem(SNOOZE, new Date(Date.now() + 7 * 86400000).toISOString()); box.remove(); } }, "나중에")));
+  return box;
+}
 function backupCard(cases) {
+  const keep = h("p", { class: "hint keep" });
+  store.keepData().then((ok) => { keep.textContent = ok ? "🔒 저장 공간이 모자라도 브라우저가 사건을 지우지 않도록 설정돼 있습니다."
+    : ok === false ? "⚠️ 저장 공간이 모자라면 브라우저가 사건을 지울 수 있습니다. 앱을 홈 화면에 추가해서 쓰고, 백업을 자주 해 두세요."
+    : "이 브라우저에서는 사건 보관 상태를 확인할 수 없습니다. 백업을 자주 해 두세요."; });
   const last = h("p", { class: "hint" });
   const showLast = () => { const t = localStorage.getItem(LAST_BACKUP); last.textContent = `마지막 백업: ${t ? kstStamp(t).slice(0, 10) : "없음"}`; };
   showLast();
   return h("section", { class: "card" }, h("h2", {}, "백업"),
     h("p", { class: "hint" }, "사건은 이 기기에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 내보내 두세요. 현장사진은 백업 파일에 들어가지 않습니다."),
+    keep,
     last,
     h("div", { class: "actions two" },
       h("button", { class: "btn", disabled: !cases.length, onclick: async () => {
-        if (await exportCases(cases, `화재피해액-백업-${today()}.json`)) { localStorage.setItem(LAST_BACKUP, new Date().toISOString()); showLast(); }
+        if (await backupAll(cases)) showLast();
       } }, "백업 내보내기"),
       h("button", { class: "btn", onclick: importBackup }, "백업 가져오기")));
 }
@@ -1642,6 +1685,7 @@ async function route() {
   if (p[0] === "case") {
     const c = await store.getCase(p[1]);
     if (!c) return go("#/");
+    if (p[2] !== "item" && dropBlank(c)) await store.putCase(c); // 입력하지 않고 나온 빈 항목
     if (p[2] === "s") return viewCaseStep(c, p[3]);
     if (p[2] === "item") return p[4] === "all" ? viewItemAll(c, p[3]) : viewItemStep(c, p[3], p[4]);
     if (p[2] === "summary") return location.replace(stepHash(c, "done"));
@@ -1662,6 +1706,7 @@ async function start() {
   }
   window.addEventListener("hashchange", route);
   route();
+  store.allCases().then((list) => { if (list.length) store.keepData(); }).catch(() => {});
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 start();

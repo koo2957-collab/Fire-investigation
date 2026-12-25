@@ -39,4 +39,9 @@ export async function deletePhotos(match, caseId) {
   for (const p of await casePhotos(caseId)) if (match(p)) await deletePhoto(p.id);
 }
 
+// 휴대폰 저장 공간이 모자랄 때 브라우저가 사건을 지우지 않도록 보관을 요청한다. true=보관됨, false=아직, null=확인 불가
+export async function keepData() {
+  try { const s = navigator.storage; if (!s?.persisted) return null; return (await s.persisted()) || (await s.persist()); } catch { return null; }
+}
+
 export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);

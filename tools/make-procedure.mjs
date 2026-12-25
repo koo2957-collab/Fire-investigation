@@ -55,7 +55,7 @@ function steps(x, isFirstOfCat, prevMethod) {
   const m = x.method ? cat.methods.find((mm) => mm.name === x.method) : cat.methods.find((mm) => mm.id === cat.def);
   const ask = Object.fromEntries(x.ask);
   const rows = [];
-  rows.push(["(목록 화면)", `[＋ ${cat.name} ${isFirstOfCat ? "추가" : "하나 더 추가"}] 누르기`]);
+  rows.push(isFirstOfCat ? ["(앞 화면에서 [다음])", `첫 질문이 바로 나옴. 목록 화면이 보이면 [＋ ${cat.name} 추가] 누르기`] : ["(목록 화면)", `[＋ ${cat.name} 하나 더 추가] 누르기`]);
   rows.push([`어떤 ${cat.name} 피해인가요?`, `설명 칸에 '${x.label}' 입력 → [다음]`]);
   if (cat.methods.length > 1)
     rows.push(["어떻게 계산할까요?", `'${m.name}' 카드 누르기${prevMethod === m.id ? " (앞 항목 방식이 이미 골라져 있어도 한 번 누름)" : ""} → 자동으로 넘어감`]);
@@ -77,7 +77,7 @@ function steps(x, isFirstOfCat, prevMethod) {
       rows.push([q, f.def != null ? `${f.def} 그대로 두고 [다음]` : "비워 두고 [다음]"]);
     } else if (isPick(f)) {
       const extra = [];
-      if (f.picker === "caseBuilding") extra.push(`또는 위 목록에서 이 사건 건물(${fmt(v)}천원/㎡) 줄을 누르면 단가·내용연수가 함께 채워짐`);
+      if (f.picker === "caseBuilding") extra.push(`또는 위 목록에서 이 사건 건물(${fmt(v)}천원/㎡) 줄을 누르면 단가·내용연수가 함께 채워지고, 내용연수 질문은 건너뜀`);
       const th = TABLE_HINT[`${x.cat}/${v}`]; if (th) extra.push(th);
       rows.push([q, `아래 [✏️ 직접 입력]을 펼쳐 ${f.label} 칸에 ${b(v)} 입력 → [다음]${extra.length ? `<br>　${extra.join("<br>　")}` : ""}`]);
     } else {
@@ -99,6 +99,7 @@ P("# 화재피해액 계산 프로그램 시험절차서",
   "- **단위**: 금액은 모두 **천원**, 면적은 ㎡입니다. 쉼표는 넣지 않아도 됩니다.",
   "- **새 사건으로**: 시험 상황 하나마다 첫 화면에서 [+ 새 사건]을 눌러 새로 시작합니다. 끝난 시험 사건은 첫 화면 목록에서 지워도 됩니다.",
   "- **화면 구성**: 맨 위 ‹ 는 이전 화면, ✕ 는 사건 목록입니다. 맨 아래 노란 버튼으로 다음 화면에 갑니다. 카드를 고르는 질문은 누르면 저절로 다음 질문으로 넘어갑니다.",
+  "- **안 나오는 질문**: 표에서 골라 내용연수가 이미 정해지면 그 질문은 나오지 않습니다. 확인 화면에서 값을 보고 고칠 수 있습니다.",
   "- **입력을 잘못했을 때**: 확인 화면의 각 줄 오른쪽 [수정]을 누르면 그 질문으로 돌아갑니다.",
   "",
   "## 2. 표 읽는 법",
