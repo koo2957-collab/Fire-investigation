@@ -191,8 +191,10 @@ const CAT_EX = {
 };
 const whatEx = (it) => `예: ${it.category === "householdGoods" && it.method === "individual" ? "양문형 냉장고, 65인치 TV" : CAT_EX[it.category][0]}`;
 const noteEx = (it) => `예: ${CAT_EX[it.category][1]}`;
-// 쇼핑 검색 칸 예시: 표 종류마다
-const SHOP_EX = { machinery: "공기압축기 5마력", tools: "충전 임팩트 드릴 18V", goods: "양문형 냉장고 830L" };
+// 쇼핑 검색·시가조사표 검색 칸 예시. 별표10은 집기비품과 가재도구가 함께 쓰므로 항목을 먼저 본다.
+const SHOP_EX = { machinery: "공기압축기 5마력", tools: "충전 임팩트 드릴 18V", furniture: "사무용 책상 1600", goods: "양문형 냉장고 830L" };
+const TABLE_EX = { machinery: "사출성형기, CNC 선반", tools: "망치, 래칫렌치", furniture: "책상 입식, 레이저복합기", goods: "양문형냉장고 801, 에어컨 벽걸이" };
+const exOf = (map, it, tb) => map[it.category] ?? map[tb] ?? map.goods;
 const CAT_HELP = {
   building: "불에 타거나 그을린 건물 부분 (벽·바닥·천장·지붕 등)",
   facility: "건물에 딸린 전기·소방·냉난방·급배수·승강기 설비",
@@ -1193,7 +1195,7 @@ async function openPicker(id, c, it, patch, { query = "", into = null, all = fal
     rows.forEach((r) => (r.__chip = r.cat ?? null));
     const chips = [...new Set(rows.map((r) => r.cat).filter(Boolean))];
     close = sheet(title, searchList({
-      placeholder: "품명·규격 검색 (예: 냉장고 800, 에어컨 벽걸이)", items: rows, chips: chips.length ? chips : null, query, drill,
+      placeholder: `품명·규격 검색 (예: ${exOf(TABLE_EX, it, tb)})`, items: rows, chips: chips.length ? chips : null, query, drill,
       text: (r) => `${r.cat ?? ""} ${r.item}`,
       render: (r) => pickRow(r.item, `${r.cat ? r.cat + " · " : ""}${fmt(r.price)}천원 · 내용연수 ${r.life}년`, () => done(priceRowPatch(it, r, tb))),
     }), h("p", { class: "hint" }, "표에 없는 품목은 '🛒 쇼핑 검색'으로 조사자 확인가를 넣거나, 직접 입력하고 근거를 '조사자 확인가'로 고릅니다."));
@@ -1529,13 +1531,13 @@ function photoView(c, it, ph, linkItem = false) {
 
 // 표에 없는 품목 — 쇼핑 검색 → 조사자 확인가
 function shopSheet(c, it, tb, patch) {
-  const q = h("input", { class: "text", value: [it.label, it.spec].filter(Boolean).join(" "), placeholder: `예: ${SHOP_EX[tb] ?? SHOP_EX.goods}`, oninput: () => drawLinks() });
+  const q = h("input", { class: "text", value: [it.label, it.spec].filter(Boolean).join(" "), placeholder: `예: ${exOf(SHOP_EX, it, tb)}`, oninput: () => drawLinks() });
   const links = h("div", { class: "actions two" });
   const drawLinks = () => links.replaceChildren(...shopLinks(q.value.trim()).map((l) => h("a", { class: "btn", href: l.url, target: "_blank", rel: "noopener noreferrer" }, `${l.name} ↗`)));
   drawLinks();
   const list = h("div");
   const priceIn = h("input", { type: "text", inputMode: "decimal", placeholder: "천원" });
-  const srcIn = h("input", { class: "text", placeholder: `예: 네이버 쇼핑 '${SHOP_EX[tb] ?? SHOP_EX.goods}' 3건 중앙값` });
+  const srcIn = h("input", { class: "text", placeholder: `예: 네이버 쇼핑 '${exOf(SHOP_EX, it, tb)}' 3건 중앙값` });
   const lifeIn = h("input", { type: "text", inputMode: "numeric", placeholder: "년", value: it.life ?? "" });
   const out = h("div");
   const picked = new Set();

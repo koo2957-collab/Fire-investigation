@@ -488,6 +488,18 @@ try {
   const late = await ev(`const st = await import("/src/store.js"); await T.step("building"); await T.next(); const f = (await st.getCase("late1")).items.find((x) => x.category === "facility"); await st.deleteCase("late1"); return f?.elapsed;`);
   expect("항목 화면에서 주소 조회: 입력은 그대로, 경과 16년이 건물·부대설비에 함께 들어감", r.hash.endsWith("/what") && r.box && r.open && r.kept === "안방" && r.a === 16 && late === 16, JSON.stringify({ ...r, late }));
 
+  // 예시 문구: 항목에 맞고, 표 검색 예시는 실제로 찾아진다
+  r = await ev(`const st = await import("/src/store.js"); const out = {};
+    for (const [cat, method] of [["machinery", "replacement"], ["tools", "individual"], ["furniture", "individual"], ["householdGoods", "individual"]]) {
+      await st.putCase({ id: "ex1", name: "예시", items: [{ id: "e1", category: cat, method, label: "" }], cats: [cat] });
+      location.hash = "#/settings"; await T.sleep(250); location.hash = "#/case/ex1/item/e1/price"; await T.sleep(700);
+      const s = document.querySelector(".inpick .search"), ph = s.placeholder, hits = [];
+      for (const w of ph.match(/예: (.*)\\)/)[1].split(", ")) { s.value = w; s.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(80); hits.push(document.querySelectorAll(".inpick .list .row").length); }
+      await T.click("쇼핑 검색"); await T.sleep(200); out[cat] = { ph, hits, shop: T.field("검색어").querySelector("input").placeholder }; document.querySelectorAll(".sheet-wrap").forEach((x) => x.remove());
+    } await st.deleteCase("ex1"); return out;`);
+  expect("예시 문구: 기계·공구·집기·가재마다 다르고 표에서 찾아짐", new Set(Object.values(r).map((x) => x.ph)).size === 4 && new Set(Object.values(r).map((x) => x.shop)).size === 4 && Object.values(r).every((x) => x.hits.every((n) => n > 0)), JSON.stringify(r));
+  console.log("  " + JSON.stringify(r));
+
   // 백업 알림
   r = await ev(`const L = localStorage; L.setItem("fd.lastBackup", "2026-01-02T00:00:00.000Z"); const home = async () => { location.hash = "#/settings"; await T.sleep(500); const keep = document.querySelector(".keep").textContent; location.hash = "#/"; await T.sleep(500); return [!!document.querySelector(".remind"), keep]; };
     const [on, keep] = await home(); const text = document.querySelector(".remind")?.innerText; return { on, keep, text };`);
