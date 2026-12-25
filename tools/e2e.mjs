@@ -370,6 +370,25 @@ try {
   expect("조사서: 재구입비 근거 종류·조회일·현장사진 장수·조사자 확인가, AI 문구 없음", r.includes("재구입비 근거 종류: 시가조사표 (조회일") && r.includes("현장사진 1장") && r.includes("재구입비 근거 종류: 조사자 확인가") && !/AI|사진 식별/.test(r), r.slice(r.indexOf("가재도구"), r.indexOf("가재도구") + 900));
   await shot("20-report-photo");
 
+  // 현장사진: 결과 화면 표시 → 모아보기 → 크게 보기(한국시간·저장) → 항목으로 이동 → 확인 화면에서도 보임
+  r = await ev(`await T.step("done"); const badge = document.querySelector(".pcount")?.textContent; await T.click("현장사진 모아보기"); await T.sleep(500);
+    const page = document.querySelector("main").innerText, n = document.querySelectorAll(".thumb.big").length; return { badge, page, n, hash: location.hash };`);
+  expect("결과 화면 📷 1 → 현장사진 모아보기에 항목별로 1장", r.badge === "📷 1" && r.hash.endsWith("/photos") && r.page.includes("냉장고") && r.n === 1, JSON.stringify(r));
+  await shot("21-photos");
+  r = await ev(`const st = await import("/src/store.js"); const ph = (await st.casePhotos(location.hash.split("/")[2]))[0];
+    const want = new Date(Date.parse(ph.takenAt) + 9 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+    document.querySelector(".thumb.big").click(); await T.sleep(400); const text = document.querySelector(".sheet").innerText;
+    const orig = HTMLAnchorElement.prototype.click; let file = "";
+    HTMLAnchorElement.prototype.click = function () { if (this.download) { file = this.download; return; } return orig.call(this); };
+    try { await T.click("저장·공유"); await T.sleep(200); } finally { HTMLAnchorElement.prototype.click = orig; }
+    return { want, text, file };`);
+  expect("사진 크게 보기: 한국시간, 저장 파일 이름에 항목", r.text.includes(r.want) && r.file.includes("냉장고") && r.file.endsWith(".jpg"), JSON.stringify(r));
+  await shot("22-photo-view");
+  r = await ev(`await T.click("항목으로 이동"); await T.sleep(500); return { hash: location.hash, sheet: !!document.querySelector(".sheet"), n: document.querySelectorAll(".photos .thumb").length };`);
+  expect("항목으로 이동 → 확인 화면에 사진 1장", r.hash.endsWith("/check") && !r.sheet && r.n === 1, JSON.stringify(r));
+  await shot("22b-check-photo");
+  await ev(`await T.step("done"); location.hash = T.base() + "/report"; await T.sleep(600);`);
+
   // ── 6단계 시범 운영 비교 ──
   await ev(`location.hash = location.hash.replace("/report", "/trial"); await T.sleep(600);
     window.ROW = (label) => [...document.querySelectorAll(".trow")].find((r) => r.querySelector("strong").textContent === label);
@@ -386,6 +405,26 @@ try {
   r = await ev(`return document.querySelector("main").innerText;`);
   expect("시범 운영 결과: 비교 1건·총액 일치·원인 '단가 선택'·입력 7분·주소 조회 1", r.includes("1 / 1건") && r.includes("단가 선택") && r.includes("7분 (1건)") && /주소 조회 사용\s*1건/.test(r) && r.includes("총액 일치"), r.slice(0, 600));
   await shot("24-trial-all");
+
+  // 사건이 많을 때: 20건씩 더 보기, 검색, 검색을 바꿔도 선택 유지, 고른 것만 삭제
+  r = await ev(`const st = await import("/src/store.js"); window.L0 = (await st.allCases()).length;
+    for (let i = 1; i <= 24; i++) await st.putCase({ id: "many" + i, name: "많은 사건 " + String(i).padStart(2, "0"), address: i % 2 ? "하단동" : "괴정동", fireDate: "2026-11-" + String(i).padStart(2, "0"), items: [], cats: [] });
+    location.hash = "#/"; await T.sleep(600); window.rowsN = () => document.querySelectorAll(".cases .list .row").length;
+    window.find = async (q) => { const i = document.querySelector(".cases .search"); i.value = q; i.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(100); };
+    const first = rowsN(), more = T.btn("더 보기").textContent; await T.click("더 보기"); return { L0, first, more, all: rowsN(), gone: !T.btn("더 보기") };`);
+  expect("사건 목록: 20건만 보이고 더 보기로 나머지", r.first === 20 && r.more === `더 보기 (남은 ${r.L0 + 4}건)` && r.all === r.L0 + 24 && r.gone, JSON.stringify(r));
+  r = await ev(`await find("하단동 11-03"); const one = document.querySelector(".cases").innerText; const n = rowsN(); await find("없는이름"); const none = document.querySelector(".cases").innerText;
+    await find("괴정동"); location.hash = document.querySelector(".cases .list a").getAttribute("href"); await T.sleep(500); location.hash = "#/"; await T.sleep(500);
+    return { one, n, none, kept: document.querySelector(".cases .search").value, keptN: rowsN() };`);
+  expect("사건 검색: 주소+날짜, 결과 없음 안내, 돌아와도 검색 유지", r.n === 1 && r.one.includes("많은 사건 03") && r.none.includes("찾는 사건이 없습니다") && r.kept === "괴정동" && r.keptN === 12, JSON.stringify(r));
+  await shot("25-list-search");
+  r = await ev(`await T.click("편집"); await find("사건 05"); document.querySelector(".cases .list .row").click(); await find("사건 06"); document.querySelector(".cases .list .row").click();
+    await find("사건 05"); const on = document.querySelector(".cases .list .row").getAttribute("aria-checked"); const label = document.querySelector(".cases-del .btn").textContent;
+    const orig = window.confirm; let msg = ""; window.confirm = (m) => { msg = m; return true; }; document.querySelector(".cases-del .btn").click(); await T.sleep(700); window.confirm = orig;
+    const st = await import("/src/store.js"); const left = (await st.allCases()).map((c) => c.id); for (const id of left.filter((x) => x.startsWith("many"))) await st.deleteCase(id);
+    location.hash = "#/settings"; await T.sleep(300); location.hash = "#/"; await T.sleep(400);
+    return { on, label, msg, n: left.length, gone: !left.includes("many5") && !left.includes("many6"), L0, noSearch: !document.querySelector(".cases .search"), end: rowsN() };`);
+  expect("검색을 바꿔도 선택 유지, 고른 2건만 삭제, 10건 이하면 검색 칸 없음", r.on === "true" && r.label === "선택한 2건 삭제" && r.msg.includes("많은 사건 05") && r.msg.includes("많은 사건 06") && r.gone && r.n === r.L0 + 22 && r.noSearch && r.end === r.L0, JSON.stringify(r));
 
   // 서비스워커
   const sw = await ev(`await T.sleep(500); return !!(navigator.serviceWorker && navigator.serviceWorker.controller || (await navigator.serviceWorker.getRegistration()));`);

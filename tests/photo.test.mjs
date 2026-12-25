@@ -44,3 +44,10 @@ test("중계 서버: AI 사진 식별(/identify) 없음, GET만 받음", async (
   assert.ok(!("ai" in health.keys));
   assert.doesNotMatch(readFileSync(new URL("../relay/worker.js", import.meta.url), "utf8"), /anthropic/i);
 });
+
+test("한국시간 표시: 세계표준시 저장값 → +9시간, 날짜 넘어감", async () => {
+  const { kstStamp } = await import("../src/photo.js");
+  assert.equal(kstStamp("2026-12-24T23:30:00.000Z"), "2026-12-25 08:30");
+  assert.equal(kstStamp("2026-12-25T15:00:00.000Z"), "2026-12-26 00:00");
+  assert.equal(kstStamp(undefined), "");
+});

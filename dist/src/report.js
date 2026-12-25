@@ -1,6 +1,7 @@
 // 화재피해 조사서(재산) 만들기 — 근거: 2026 매뉴얼 부록 [별표 3], 제4장 제4절 서식 [1]~[10]
 // 화면과 분리된 순수 함수. 계산이 끝난 항목(entries)과 사건 총괄(sum)을 받아 표·산출과정 데이터를 만든다.
 // 금액 단위는 천원(제5장 예시와 같음). 표의 피해액은 엔진이 반올림한 값을 그대로 쓴다.
+import { kstStamp } from "./photo.js";
 import { FINAL_RESIDUAL, roundHalfUp } from "./engine.js";
 import { CAT, methodOf } from "./forms.js";
 import { titleSummary } from "./lookup.js";
@@ -310,7 +311,7 @@ function siteInfo(site) {
   if (!site) return [];
   const out = [];
   const t = site.titles?.[site.titleIdx ?? 0];
-  if (t) out.push(["건축물 현황", `${titleSummary(t)} (건축물대장, ${site.fetchedAt?.slice(0, 10) ?? ""} 조회)`]);
+  if (t) out.push(["건축물 현황", `${titleSummary(t)} (건축물대장, ${kstStamp(site.fetchedAt).slice(0, 10)} 조회)`]);
   if (site.unit?.area) out.push(["전유면적", `${site.unit.dongNm ?? ""} ${site.unit.hoNm} ${n(site.unit.area)}㎡`.trim()]);
   if (site.land?.price) out.push(["개별공시지가(참고)", `${n(site.land.price)}원/㎡ (${site.land.year}년) — 토지는 피해액 산정대상이 아님`]);
   return out;

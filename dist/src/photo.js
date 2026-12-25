@@ -22,6 +22,9 @@ export const median = (xs) => {
   return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2);
 };
 
+// 저장은 세계표준시(ISO)로, 화면·조사서에는 한국시간 "2026-12-25 08:30"으로 보인다
+export const kstStamp = (t) => (t ? new Date(t).toLocaleString("sv-SE", { timeZone: "Asia/Seoul" }).slice(0, 16) : "");
+
 // ── 사진 크기 ─────────────────────────────────────────
 // 기기 보관용으로 긴 변 2000px 안에서 비율을 지켜 줄인다(다시 저장하면 촬영 위치정보도 빠진다).
 export function resizePlan(w, h, { maxEdge = 2000 } = {}) {

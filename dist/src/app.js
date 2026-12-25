@@ -6,13 +6,13 @@ import { table, loadCore, flattenFacility, norm } from "./data.js";
 import * as store from "./store.js";
 import { relay, relaySettings, saveRelaySettings } from "./api.js";
 import { TRIAL_ROWS, CAUSES, appAmounts, toThousand, compareRow, compareCase, aggregate, trialCSV } from "./trial.js";
-import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan } from "./photo.js";
+import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan, kstStamp } from "./photo.js";
 import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, titleSummary, periodLabel } from "./lookup.js";
 
 const $app = document.getElementById("app");
 let D; // 시작할 때 읽은 기준표
 const fmt = (n) => (n == null || Number.isNaN(n) ? "-" : Number(n).toLocaleString("ko-KR"));
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => kstStamp(new Date()).slice(0, 10);
 
 // ── DOM 도우미 ─────────────────────────────────────────
 function h(tag, attrs, ...kids) {
@@ -96,7 +96,10 @@ async function viewList() {
       disclaimer()));
 }
 
-// 첫 화면 사건 목록 — 평소에는 누르면 열리고, '편집'을 누르면 골라서 지운다
+// 첫 화면 사건 목록 — 평소에는 누르면 열리고, '편집'을 누르면 골라서 지운다.
+// 20건씩 보이고 '더 보기'로 늘린다. 10건이 넘으면 검색 칸이 나온다. 사건을 보고 돌아와도 검색어·펼친 만큼은 남는다.
+const LIST_PAGE = 20, SEARCH_FROM = 10;
+const listState = { q: "", shown: LIST_PAGE };
 function caseList(cases) {
   const rows = cases.map((c) => ({ c, r: caseResult(c) }));
   const picked = new Set();
@@ -107,20 +110,32 @@ function caseList(cases) {
       h("strong", {}, c.name || "(대상명 없음)"),
       h("small", {}, [c.fireDate, c.address].filter(Boolean).join(" · ") || "날짜·주소 미입력")),
     h("div", { class: "amt" }, `${fmt(r.total)}천원`, r.incomplete ? h("small", { class: "warn" }, `미완성 ${r.incomplete}`) : null)];
+  const searchable = rows.length > SEARCH_FROM;
+  if (!searchable) listState.q = "";
+  const search = searchable ? h("input", { type: "search", class: "search", placeholder: "대상명·주소·날짜로 찾기", "aria-label": "사건 찾기", value: listState.q,
+    oninput: (e) => { listState.q = e.target.value; listState.shown = LIST_PAGE; draw(); } }) : null;
+  const head = h("div", { class: "cases-head" });
+  const listBox = h("div", { class: "cases" });
+  box.append(...[head, search, listBox].filter(Boolean));
   const draw = () => {
+    const words = listState.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = rows.filter(({ c }) => { const t = [c.name, c.address, c.fireDate].join(" ").toLowerCase(); return words.every((w) => t.includes(w)); });
+    const rest = hits.length - listState.shown;
     const del = h("button", { type: "button", class: "btn danger big", onclick: () => removeCases(rows.filter((x) => picked.has(x.c.id))) });
     const count = () => { del.disabled = !picked.size; del.textContent = picked.size ? `선택한 ${picked.size}건 삭제` : "삭제할 사건을 고르세요"; };
     count();
-    box.replaceChildren(
-      h("div", { class: "cases-head" }, h("span", {}, `사건 ${rows.length}건`),
-        h("button", { type: "button", class: "linkbtn", onclick: () => { editing = !editing; picked.clear(); draw(); } }, editing ? "완료" : "편집")),
-      h("ul", { class: "list" }, rows.map((x) => h("li", {}, !editing
+    head.replaceChildren(h("span", {}, words.length ? `찾은 사건 ${hits.length}건 / 전체 ${rows.length}건` : `사건 ${rows.length}건`),
+      h("button", { type: "button", class: "linkbtn", onclick: () => { editing = !editing; picked.clear(); draw(); } }, editing ? "완료" : "편집"));
+    listBox.replaceChildren(
+      ...(hits.length ? [] : [h("p", { class: "empty" }, "찾는 사건이 없습니다.")]),
+      h("ul", { class: "list" }, hits.slice(0, listState.shown).map((x) => h("li", {}, !editing
         ? h("a", { href: `#/case/${x.c.id}`, class: "row" }, body(x))
-        : h("button", { type: "button", class: "row", role: "checkbox", "aria-checked": "false", onclick: (e) => {
+        : h("button", { type: "button", class: "row", role: "checkbox", "aria-checked": String(picked.has(x.c.id)), onclick: (e) => {
             const on = !picked.has(x.c.id);
             if (on) picked.add(x.c.id); else picked.delete(x.c.id);
             e.currentTarget.setAttribute("aria-checked", String(on)); count();
           } }, h("span", { class: "tick", "aria-hidden": "true" }), body(x))))),
+      ...(rest > 0 ? [h("button", { type: "button", class: "btn", onclick: () => { listState.shown += LIST_PAGE; draw(); } }, `더 보기 (남은 ${rest}건)`)] : []),
       ...(editing ? [h("div", { class: "cases-del" }, del)] : []));
   };
   draw();
@@ -139,6 +154,7 @@ async function removeCases(list) {
 }
 
 async function newCase() {
+  listState.q = "";
   const c = { id: store.newId(), name: "", fireDate: today(), address: "", memo: "", items: [], cats: [], createdAt: new Date().toISOString() };
   await store.putCase(c);
   go(stepHash(c, "info"));
@@ -253,7 +269,7 @@ function pickStep(c) {
 function itemRow(c, it) {
   const t = tryCalc(it);
   return h("li", {}, h("a", { href: itemHash(c, it, "check"), class: "row" },
-    h("div", { class: "grow" }, h("strong", {}, itemName(it)), h("small", {}, t.ok ? t.res.formula : t.error)),
+    h("div", { class: "grow" }, h("strong", {}, itemName(it), it.photoIds?.length ? h("span", { class: "pcount" }, `📷 ${it.photoIds.length}`) : null), h("small", {}, t.ok ? t.res.formula : t.error)),
     h("div", { class: "amt" }, t.ok ? fmt(t.res.amount) : h("span", { class: "badge" }, "입력 필요"),
       t.needsFix ? h("small", { class: "warn" }, "확인") : null)));
 }
@@ -309,6 +325,7 @@ function doneStep(c, r) {
       : h("p", { class: "empty" }, "입력한 피해가 없습니다. [피해대상] 단계에서 고르세요."),
     r.warnings.length ? h("section", { class: "card" }, h("h2", {}, "확인 사항"), r.warnings.map((w) => h("p", { class: "warn" }, "⚠ ", w))) : null,
     groups,
+    photoTotal(c) ? h("a", { class: "btn", href: `#/case/${c.id}/photos` }, `📷 현장사진 모아보기 (${photoTotal(c)}장)`) : null,
     c.items.length ? h("a", { class: "btn primary big", href: `#/case/${c.id}/report` }, "📄 화재피해 조사서 (인쇄·PDF)") : null,
     c.items.length ? h("a", { class: "btn", href: `#/case/${c.id}/trial` }, c.trial ? "🧪 국가화재정보시스템과 비교 (시범 운영 기록 있음)" : "🧪 국가화재정보시스템과 비교 (시범 운영)") : null,
     h("div", { class: "actions two" },
@@ -527,6 +544,7 @@ function checkPage(c, it, qs) {
       : h("section", { class: "card rescard bad" }, h("p", { class: "need" }, t.error),
           fix ? h("a", { class: "btn primary", href: itemHash(c, it, fix.key) }, `'${fix.label}' 채우러 가기 ›`) : null),
     summary,
+    photoStrip(c, it, () => store.putCase(c)),
     field("산출과정 메모", h("textarea", { rows: 3, value: it.note ?? "", placeholder: "예: 14층 건물로 주요재료·상태가 '중' 이하이므로 3급 적용", oninput: (e) => { it.note = e.target.value; store.putCase(c); } }),
       h("small", { class: "hint" }, "조사서의 산출과정에 그대로 들어갑니다. 단가·잔가율·손해율 근거는 자동으로 적힙니다.")),
     h("button", { class: "btn big add", onclick: () => addItem(c, it.category, it.method) }, `＋ ${CAT[it.category].name} 하나 더 추가`),
@@ -808,6 +826,7 @@ function importBackup() {
         await store.putCase(cs); count++;
       }
       toast(`사건 ${count}건을 가져왔습니다`);
+      listState.q = "";
       if (/^#?\/?$/.test(location.hash)) await route(); else go("#/");
     } catch (e) { alert(`가져오기 실패: ${e.message}`); }
   } });
@@ -1066,7 +1085,7 @@ function siteCard(c) {
   };
   return h("section", { class: "card site" },
     h("h2", {}, "🏢 건축물 정보", s.mock ? h("span", { class: "tag mock" }, "모의 자료") : null),
-    h("small", { class: "hint" }, `${s.juso.roadAddr || s.juso.jibunAddr} · ${s.fetchedAt.slice(0, 10)} 조회`),
+    h("small", { class: "hint" }, `${s.juso.roadAddr || s.juso.jibunAddr} · ${kstStamp(s.fetchedAt).slice(0, 10)} 조회`),
     s.error ? h("p", { class: "need" }, s.error) : null,
     s.titles && !s.titles.length ? h("p", { class: "warn" }, "이 지번에 건축물대장(표제부)이 없습니다. 미등재 건물이면 현장 조사로 입력하세요.") : null,
     s.titles?.length > 1 ? h("div", { class: "chips" }, s.titles.map((x, i) => h("button", { type: "button", class: `chip ${i === (s.titleIdx ?? 0) ? "on" : ""}`,
@@ -1252,12 +1271,38 @@ async function addPhoto(c, it) {
   } catch (e) { toast(`사진을 저장하지 못했습니다: ${e.message}`); return null; }
 }
 
-function photoView(c, it, ph) {
+const photoTotal = (c) => c.items.reduce((s, it) => s + (it.photoIds?.length ?? 0), 0);
+
+// 현장사진 모아보기 — 사건의 사진을 항목별로 묶어 보여 준다
+async function viewPhotos(c) {
+  const all = new Map((await store.casePhotos(c.id)).map((p) => [p.id, p]));
+  const groups = CATEGORIES.flatMap((cat) => c.items.filter((i) => i.category === cat.id && i.photoIds?.length).map((it) => {
+    const mine = it.photoIds.map((id) => all.get(id)).filter(Boolean);
+    const lost = it.photoIds.length - mine.length;
+    return h("section", { class: "card" },
+      h("a", { class: "phead", href: itemHash(c, it, "check") }, h("strong", {}, `${cat.icon} ${itemName(it)}`), h("small", {}, `${cat.name} · ${it.photoIds.length}장 ›`)),
+      mine.length ? h("div", { class: "photos" }, mine.map((ph) => {
+        const url = URL.createObjectURL(ph.blob);
+        return h("button", { type: "button", class: "thumb big", onclick: () => photoView(c, it, ph, true) },
+          h("img", { src: url, alt: `${itemName(it)} 현장사진`, onload: () => URL.revokeObjectURL(url) }));
+      })) : null,
+      lost ? h("p", { class: "hint" }, `${lost}장은 이 기기에 없습니다. 사진은 찍은 기기에만 저장됩니다.`) : null);
+  }));
+  refreshStrip = () => viewPhotos(c);
+  mount(topbar("현장사진", { hash: stepHash(c, "done"), label: "결과" }),
+    h("main", { class: "page" },
+      groups.length ? groups : h("p", { class: "empty" }, "저장된 현장사진이 없습니다."),
+      h("p", { class: "hint" }, "사진은 이 기기에만 저장되고 백업 파일에는 들어가지 않습니다. 따로 보관하려면 사진을 눌러 '저장·공유'를 쓰세요.")));
+}
+
+function photoView(c, it, ph, linkItem = false) {
   const url = URL.createObjectURL(ph.blob);
   const close = sheet("현장사진",
     h("img", { class: "photo-full", src: url, alt: "현장사진" }),
-    h("small", { class: "hint" }, `${ph.takenAt.slice(0, 16).replace("T", " ")} · ${ph.w}×${ph.h}`),
-    h("div", { class: "actions" },
+    h("small", { class: "hint" }, `${itemName(it)} · 앱에 추가한 시각 ${kstStamp(ph.takenAt)} · ${ph.w}×${ph.h}`),
+    linkItem ? h("a", { class: "btn", href: itemHash(c, it, "check") }, `'${itemName(it)}' 항목으로 이동 ›`) : null,
+    h("div", { class: "actions two" },
+      h("button", { class: "btn", onclick: () => saveFile(ph.blob, `${c.name || "사건"}-${itemName(it)}-${kstStamp(ph.takenAt).replace(" ", "-").replace(":", "")}.jpg`, "image/jpeg") }, "저장·공유"),
       h("button", { class: "btn danger", onclick: async () => {
         if (!confirm("이 사진을 지울까요?")) return;
         await store.deletePhoto(ph.id);
@@ -1453,7 +1498,7 @@ async function viewTrialAll() {
 const LAST_BACKUP = "fd.lastBackup";
 function backupCard(cases) {
   const last = h("p", { class: "hint" });
-  const showLast = () => { const t = localStorage.getItem(LAST_BACKUP); last.textContent = `마지막 백업: ${t ? new Date(t).toLocaleDateString("sv-SE") : "없음"}`; };
+  const showLast = () => { const t = localStorage.getItem(LAST_BACKUP); last.textContent = `마지막 백업: ${t ? kstStamp(t).slice(0, 10) : "없음"}`; };
   showLast();
   return h("section", { class: "card" }, h("h2", {}, "백업"),
     h("p", { class: "hint" }, "사건은 이 기기에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 내보내 두세요. 현장사진은 백업 파일에 들어가지 않습니다."),
@@ -1516,6 +1561,7 @@ async function route() {
     if (p[2] === "item") return p[4] === "all" ? viewItemAll(c, p[3]) : viewItemStep(c, p[3], p[4]);
     if (p[2] === "summary") return location.replace(stepHash(c, "done"));
     if (p[2] === "report") return viewReport(c);
+    if (p[2] === "photos") return viewPhotos(c);
     if (p[2] === "trial") return viewTrial(c);
     return location.replace(stepHash(c, c.items.length ? "done" : "info"));
   }
