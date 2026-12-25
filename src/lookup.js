@@ -98,6 +98,14 @@ export function houseTypeOf(t) {
   return "otherHouse";
 }
 
+export const isMultiHome = (t) => !!t && ["apt", "otherMulti"].includes(houseTypeOf(t));
+// 한 집만 사는 단독주택이면 건물 연면적이 곧 집 면적이다. 다가구·점포 겸용처럼 다른 용도나 다른 집이 섞이면 쓰지 않는다
+export function wholeHouseArea(t) {
+  if (!t || !(t.totArea > 0) || t.mainAtch === "부속건축물" || t.hhld > 1 || t.ho > 1) return null;
+  const s = `${t.mainPurps ?? ""} ${t.etcPurps ?? ""}`;
+  return /단독주택/.test(s) && !s.replace(/단독주택|농가주택|주택|1가구|1세대|[\s(),.·]/g, "") ? t.totArea : null;
+}
+
 // 실거래 기간: 화재월 포함 직전 n개월 (YYYYMM)
 export function tradeMonths(fireDate, n = 6) {
   const d = new Date(fireDate || Date.now());
@@ -142,6 +150,12 @@ export function unitQueries(dong, ho) {
   const pair = (ds, hs) => ds.flatMap((dongNm) => hs.map((hoNm) => ({ dongNm, hoNm })));
   const alone = hos.map((hoNm) => ({ dongNm: "", hoNm }));
   return dongs.length ? [pair(dongs.slice(0, 2), hos.slice(0, 2)), [...pair(dongs.slice(2), hos), ...pair(dongs.slice(0, 2), hos.slice(2))], alone] : [alone];
+}
+// 검색어 끝에 붙인 동·호를 떼어 낸다: '낙동대로 398 101동 1203호' → 주소만 검색하고 동·호는 집 면적 찾기에 쓴다
+export function splitUnit(text) {
+  const s = String(text ?? "").trim();
+  const m = /^(.*?\S)\s+(?:제?(\d+|[A-Za-z가-하])동\s*)?제?([A-Za-z]?\d+)호$/.exec(s);
+  return m ? { q: m[1], dong: m[2] ? `${m[2]}동` : "", ho: `${m[3]}호` } : { q: s, dong: "", ho: "" };
 }
 // 찾은 행 중 그 동·호의 것만. 동을 적지 않았거나 대장에 동 이름이 없으면 하나로 정해질 때만 쓴다
 export function matchUnits(items, dong, ho) {
@@ -200,10 +214,13 @@ export function sitePrefill(site, item, fireDate, { label = false } = {}) {
   if (site && item.category === "householdGoods" && item.method === "simple") {
     const type = t ? houseTypeOf(t) : "otherHouse";
     if (type !== "otherHouse") out.houseType = { v: type, why: "건축물대장 용도" }; // 용도로 알 수 없으면 묻는다
-    const u = site.unit, p = site.price;
+    const u = site.unit, p = site.price, whole = wholeHouseArea(t);
     if (u?.area) {
       const why = `건축물대장 전유면적(${[u.dongNm, u.hoNm].filter(Boolean).join(" ")})`;
       out.areaM2 = { v: u.area, why, note: `주택면적 ${fmtN(u.area)}㎡: ${why}` };
+    } else if (whole) {
+      const why = "건축물대장 연면적(단독주택)";
+      out.areaM2 = { v: whole, why, note: `주택면적 ${fmtN(whole)}㎡: ${why}` };
     }
     if (p) {
       const why = `${p.source}, ${p.scope} ${p.n}건 평균(${p.period})`;

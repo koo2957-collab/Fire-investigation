@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { handle, parseItemsXml, normalizeJuso, normalizeTrade } from "../relay/worker.js";
 import { mockFetch } from "../relay/mock.js";
-import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, registerRows, syncPrefill, isAuto, autoNotes, unitQueries, matchUnits } from "../src/lookup.js";
+import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, registerRows, syncPrefill, splitUnit, isAuto, autoNotes, unitQueries, matchUnits } from "../src/lookup.js";
 
 const rows = JSON.parse(readFileSync(new URL("../data/buildingUnitCost.json", import.meta.url), "utf8")).rows;
 const env = { DEV: true, JUSO_KEY: "k", DATA_GO_KR_KEY: "k", VWORLD_KEY: "k", APP_TOKEN: "tok" };
@@ -132,6 +132,22 @@ test("자동 입력: 건물·부대설비 경과연수, 가재도구 종류·면
   assert.equal(autoNotes(g).length, 2);
   assert.equal(syncPrefill({ category: "householdGoods", method: "individual" }, SITE, "2026-12-23").auto, undefined);
   assert.equal(syncPrefill({ category: "vehicle", method: "standard" }, SITE, "2026-12-23").elapsed, undefined);
+});
+test("자동 입력: 한 가구 단독주택은 연면적이 집 면적, 다가구·겸용은 넣지 않음", () => {
+  const area = (t) => syncPrefill({ category: "householdGoods", method: "simple" }, { titles: [{ mainPurps: "단독주택", totArea: 98.5, ...t }] }, "2026-12-23").areaM2;
+  for (const etcPurps of ["", "주택", "단독주택", "단독주택(1가구)", "농가주택"]) assert.equal(area({ etcPurps }), 98.5, etcPurps);
+  for (const etcPurps of ["다가구주택", "단독주택(다가구 3가구)", "단독주택(2가구)", "다중주택", "주택및점포", "주택,창고", "근린생활시설"]) assert.equal(area({ etcPurps }), undefined, etcPurps);
+  assert.deepEqual([area({ hhld: 3 }), area({ ho: 2 }), area({ totArea: 0 }), area({ mainAtch: "부속건축물" }), area({ mainPurps: "공동주택", etcPurps: "아파트" })], Array(5).fill(undefined));
+  const it = { category: "householdGoods", method: "simple", areaM2: 60 };
+  assert.equal(syncPrefill(it, { titles: [{ mainPurps: "단독주택", totArea: 98.5 }] }, "2026-12-23").areaM2, 60, "직접 적은 값은 그대로");
+});
+test("주소 검색어 끝의 동·호를 떼어 냄", () => {
+  const f = (s) => Object.values(splitUnit(s)).join("|");
+  assert.equal(f("사하구 낙동대로 398 101동 1203호"), "사하구 낙동대로 398|101동|1203호");
+  assert.equal(f("낙동대로 398 제101동 제1203호"), "낙동대로 398|101동|1203호");
+  assert.equal(f("낙동대로 398 가동 201호"), "낙동대로 398|가동|201호");
+  assert.equal(f("낙동대로 398 201호"), "낙동대로 398||201호");
+  for (const s of ["사하구 낙동대로 398", "사하구 하단동 101-2", "명지1동", "예시아파트 101동"]) assert.equal(f(s), s + "||");
 });
 test("자동 입력: 동을 바꾸면 자동값만 따라가고 직접 적은 값은 그대로", () => {
   const b = syncPrefill({ category: "building", method: "standard", label: "" }, SITE, "2026-12-23", { label: true });

@@ -115,7 +115,7 @@ export const CATEGORIES = [
         { k: "price", label: "재구입비(1개)", unit: "천원", type: "num", picker: "price:goods" }, spec, qty, elapsed, life("price:goods"), loss("furniture")] },
       { id: "simple", name: "간이(㎡당)", desc: "㎡당 단가 × 수용면적 × 50% × 손해율", fields: [
         { k: "unitPrice", label: "㎡당 단가", unit: "천원/㎡", type: "num", picker: "furnitureUnit" },
-        { k: "area", label: "수용면적", unit: "㎡", type: "num" }, loss("furniture")] },
+        { k: "area", label: "수용면적", unit: "㎡", type: "num", q: "피해를 입은 집기가 놓여 있던 면적은 얼마인가요?", hint: "건물의 탄 면적이 아니라, 피해 집기가 있던 공간의 바닥면적입니다." }, loss("furniture")] },
       repair("price:goods"),
     ],
   },

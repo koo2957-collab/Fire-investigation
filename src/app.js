@@ -9,7 +9,7 @@ import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonTo
 import { VEHICLE_SOURCES, VEHICLE_LINKS, flattenVehicles, searchVehicles, standardPrice, yearOf, priceLooksOff, isTaxPrice, TAX_NOTE } from "./vehicle.js";
 import { markDraft, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, normalRate, unknownYear, usedPrice, goodCondition, specialOrder } from "./flow.js";
 import { MODELS, MAKERS, yearsOf, modelsOf } from "./vehicleModels.js";
-import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, unitQueries, matchUnits, houseTypeOf, titleSummary, registerRows, periodLabel, siteTitle, syncPrefill, isAuto } from "./lookup.js";
+import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, unitQueries, matchUnits, houseTypeOf, isMultiHome, wholeHouseArea, splitUnit, titleSummary, registerRows, periodLabel, siteTitle, syncPrefill, isAuto } from "./lookup.js";
 
 const $app = document.getElementById("app");
 let D; // 시작할 때 읽은 기준표
@@ -406,6 +406,7 @@ const josa = (w, a, b) => { const ch = w.replace(/[^가-힣]+$/, "").slice(-1); 
 function questionOf(f) {
   if (f.type === "loss") return "얼마나 탔나요?";
   if (f.picker && pickerMainKey(f.picker) === f.k && PICK_Q[f.picker]) return PICK_Q[f.picker];
+  if (f.q) return f.q; // 같은 칸 이름이라도 뜻이 다른 경우(집기비품 수용면적)
   if (KEY_Q[f.k]) return KEY_Q[f.k];
   const w = f.label.replace(/\(.*\)$/, "");
   if (/천원|만원/.test(f.unit ?? "")) return `${w}${josa(w, "은", "는")} 얼마인가요?`;
@@ -720,7 +721,7 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
         ? h("button", { type: "button", class: "btn small", onclick: () => compositeHelper(it, patch) }, "복합구조 잔가율") : null,
       f.helper === "elapsed" && SPECIAL[it.category] && ["replacement", "individual"].includes(it.method)
         ? h("button", { type: "button", class: "btn small", onclick: () => specialHelper(it, patch) }, SPECIAL[it.category]) : null,
-      f.k === "areaM2" && c.site?.titles?.length ? h("button", { type: "button", class: "btn small", onclick: () => unitSheet(c, it) }, "🏢 동·호로 면적 찾기") : null,
+      f.k === "areaM2" ? areaHelp(c, it) : null,
       f.k === "priceManwon" && c.site && !c.site.price ? h("button", { type: "button", class: "btn small", onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true; b.textContent = "실거래가 조회 중…";
         try { const s = structuredClone(c.site); await fetchPrice(s, c.fireDate); await saveSite(c, (x) => { x.site = s; }); }
@@ -733,12 +734,19 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
       return field(f.label, h("div", { class: "inrow" }, input, h("span", { class: "unit" }, f.unit)), [f.hint && !only ? h("small", { class: "hint" }, f.hint) : null, under]);
     }
     return field(f.label, h("div", { class: "inrow" }, input, f.unit ? h("span", { class: "unit" }, f.unit) : null),
-      [hint, f.hint ? h("small", { class: "hint" }, f.hint) : null, srcEl, btns,
+      [hint, f.hint && !only ? h("small", { class: "hint" }, f.hint) : null, srcEl, btns,
         isPriceField(it, f) ? priceSourceBox(it, onChange, rerender) : null]);
   })];
 }
 // 주소 조회로 채운 칸 표시 — 고치면 사라진다
 const autoHint = (it, k) => (isAuto(it, k) ? h("small", { class: "src auto" }, `🏢 주소 조회로 채운 값 — ${it.auto[k].why}. 다르면 고치세요.`) : null);
+// 집 면적 칸 아래: 조회한 건물에 맞는 방법 하나만 보인다
+function areaHelp(c, it) {
+  const t = siteTitle(c.site);
+  if (!t || wholeHouseArea(t)) return null;
+  if (houseTypeOf(t) === "detached") return h("small", { class: "hint" }, `${t.totArea ? `건물 전체는 ${fmt(t.totArea)}㎡입니다. ` : ""}그 집이 쓰는 면적만 넣으세요.`);
+  return h("button", { type: "button", class: `btn${it.areaM2 == null && isMultiHome(t) ? " primary" : " small"}`, onclick: () => unitSheet(c, it) }, "🏢 동·호로 면적 찾기");
+}
 // 재구입비 칸(근거 종류·조회일을 적는 칸)
 const isPriceField = (it, f) => /재구입/.test(f.label) && (f.k === "price" || (f.k === "replacementCost" && it.method === "repair"));
 
@@ -1320,7 +1328,7 @@ async function fetchSite(s, fireDate) {
 function addressSheet(c) {
   const list = h("div");
   const run = async () => {
-    const q = input.value.trim();
+    const { q, dong, ho } = splitUnit(input.value);
     if (q.length < 2) return;
     list.replaceChildren(h("p", { class: "hint" }, "검색 중…"));
     try {
@@ -1335,12 +1343,16 @@ function addressSheet(c) {
           close();
           await saveSite(c, (x) => { x.address = a.roadAddr || a.jibunAddr; x.site = site; });
           document.querySelector(".card.site")?.scrollIntoView({ block: "start" }); // 동 선택을 놓치지 않게
+          // 아파트·연립은 동·호를 알아야 집 면적이 나온다. 이어서 바로 묻는다
+          const cur = await store.getCase(c.id);
+          if (isMultiHome(siteTitle(cur?.site)) && location.hash.startsWith(`#/case/${c.id}`)) unitSheet(cur, null, { dong, ho });
         }))));
     } catch (e) { list.replaceChildren(h("p", { class: "need" }, e.message)); }
   };
-  const input = h("input", { type: "search", class: "search", value: c.address || "", placeholder: "도로명·지번·건물명 (예: 사하구 낙동대로 398)", onkeydown: (e) => { if (e.key === "Enter") run(); } });
+  const input = h("input", { type: "search", class: "search", value: c.address || "", placeholder: "예: 사하구 낙동대로 398 101동 1203호", onkeydown: (e) => { if (e.key === "Enter") run(); } });
   const close = sheet({ title: "주소 조회", full: true },
     h("div", { class: "inrow sheet-search" }, input, h("button", { class: "btn primary", onclick: run }, "검색")), list,
+    h("p", { class: "hint" }, "도로명·지번·건물명으로 찾습니다. 아파트는 동·호까지 적으면 집 면적도 함께 찾습니다."),
     h("p", { class: "hint" }, "주소 검색어와 지번 코드가 조회 서버를 거쳐 행정안전부·국토교통부·브이월드 공공 API로 전송됩니다. 피해 내용·금액은 보내지 않습니다."));
   input.focus(); input.select();
   if (!relaySettings().ready) list.replaceChildren(h("p", { class: "need" }, "주소를 조회하려면 설정에서 접근코드를 먼저 넣으세요."), h("a", { class: "btn", href: "#/settings" }, "설정으로"));
@@ -1422,11 +1434,11 @@ function siteCard(c) {
       h("p", {}, "✅ 항목을 추가하면 아래 값이 자동으로 들어갑니다"),
       h("ul", {},
         li("건물·부대설비", e ? `경과연수 ${e.elapsed}년` : !t && s.error ? "다시 조회하면 채워집니다" : "사용승인일을 알 수 없어 경과연수는 직접 넣어야 합니다"),
-        li("가재도구 집 면적", s.unit ? `${fmt(s.unit.area)}㎡ (${[s.unit.dongNm, s.unit.hoNm].filter(Boolean).join(" ")} 전유면적)` : ["apt", "otherMulti"].includes(type) ? "동·호를 넣으면 채워집니다" : "직접 넣어야 합니다"),
+        li("가재도구 집 면적", s.unit ? `${fmt(s.unit.area)}㎡ (${[s.unit.dongNm, s.unit.hoNm].filter(Boolean).join(" ")} 전유면적)` : wholeHouseArea(t) ? `${fmt(wholeHouseArea(t))}㎡ (단독주택 연면적)` : isMultiHome(t) ? "동·호를 넣으면 채워집니다" : "그 집이 쓰는 면적을 직접 넣어야 합니다"),
         li("가재도구 ㎡당 주택가격", s.price ? `${fmt(s.price.priceManwon)}만원 (${s.price.scope} ${s.price.n}건 평균, ${s.price.period})` : s.priceFail ? "다시 조회하면 채워집니다" : `직접 넣어야 합니다${s.priceError ? ` — ${s.priceError}` : ""}`))),
     stale ? h("p", { class: "warn" }, "화재일이 바뀌어 실거래가 기간이 다릅니다. '다시 조회'를 눌러 주세요.") : null,
     s.land ? h("p", {}, `개별공시지가 ${fmt(s.land.price)}원/㎡ (${s.land.year}년) — 참고용, 토지는 산정대상 아님`) : null,
-    s.titles?.length ? h("button", { type: "button", class: `btn${!s.unit && ["apt", "otherMulti"].includes(type) ? " primary" : ""}`, onclick: () => unitSheet(c) }, s.unit ? "동·호 바꾸기" : "동·호 넣기 (집 면적 찾기)") : null,
+    s.titles?.length && type !== "detached" ? h("button", { type: "button", class: `btn${!s.unit && isMultiHome(t) ? " primary" : ""}`, onclick: () => unitSheet(c) }, s.unit ? "동·호 바꾸기" : "동·호 넣기 (집 면적 찾기)") : null,
     failed.length ? null : h("button", { type: "button", class: "btn", onclick: reload }, "🔄 다시 조회"),
     h("details", { class: "manual" }, h("summary", {}, "더 보기"), h("div", { class: "site-actions" },
       h("button", { type: "button", class: "btn small", onclick: () => busy("공시지가", fetchLand) }, "공시지가(참고)"),
@@ -1437,15 +1449,15 @@ function siteCard(c) {
 }
 
 // 동·호 → 전유면적. 가재도구 항목에서 열었으면(it) 그 항목의 면적도 바꾼다.
-function unitSheet(c, it) {
+// 주소 조회에 이어 열었으면(asked) 검색어에 적은 동·호로 바로 찾는다. 동이 여럿이면 짐작해 채우지 않는다.
+function unitSheet(c, it, asked) {
   const s = c.site;
+  const guess = asked && s.titles.length > 1 ? "" : siteTitle(s)?.dongNm;
   const fromName = (re) => re.exec(c.name ?? "")?.[0] ?? "";
-  const dong = h("input", { value: s.unit?.dongNm ?? siteTitle(s)?.dongNm ?? "", placeholder: "예: 101동 (없으면 비움)" });
-  const ho = h("input", { value: s.unit?.hoNm ?? fromName(/\d+호/), placeholder: "예: 1203호" });
+  const dong = h("input", { value: asked?.dong || (s.unit?.dongNm ?? guess ?? ""), placeholder: "예: 101동 (없으면 비움)" });
+  const ho = h("input", { value: asked?.ho || s.unit?.hoNm || fromName(/\d+호/), placeholder: "예: 1203호" });
   const out = h("div");
-  const close = sheet("동·호로 집 면적 찾기", h("p", { class: "hint" }, "건축물대장의 전유면적을 찾아 가재도구의 '주택면적'에 자동으로 넣습니다."),
-    field("동", dong), field("호", ho), out,
-    h("button", { class: "btn primary big", onclick: async () => {
+  const go = h("button", { class: "btn primary big", onclick: async () => {
       const dn = dong.value.trim().replace(/^(\d+)$/, "$1동"), hn = ho.value.trim().replace(/^(\d+)$/, "$1호");
       out.replaceChildren(h("p", { class: "hint" }, "조회 중…"));
       try {
@@ -1475,7 +1487,11 @@ function unitSheet(c, it) {
           if (target) delete target.areaM2;
         });
       } catch (e) { out.replaceChildren(h("p", { class: "need" }, e.message)); }
-    } }, "찾기"));
+    } }, "찾기");
+  const close = sheet(asked ? "불이 난 집은 몇 동 몇 호인가요?" : "동·호로 집 면적 찾기", h("p", { class: "hint" }, "건축물대장의 전유면적을 찾아 가재도구의 '주택면적'에 자동으로 넣습니다."),
+    field("동", dong), field("호", ho), out, go,
+    asked ? h("button", { type: "button", class: "btn", onclick: () => close() }, "건너뛰기") : null);
+  if (asked?.ho) go.click();
 }
 
 const loadTrades = (s, fireDate, timeout = 60000) => relay("/trades", { lawdCd: s.juso.sigunguCd, ymd: tradeMonths(fireDate, 6).join(",") }, { timeout });

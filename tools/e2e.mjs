@@ -324,7 +324,10 @@ try {
     const q = document.querySelector(".sheet .search"); const b = q.getBoundingClientRect(); window.V = [document.activeElement === q, b.top < 150, b.right <= innerWidth].join(); q.value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800);`);
   await shot("13b-address-search");
   expect("주소 조회 창: 검색칸이 맨 위에 있고 바로 입력 가능", (await ev(`return V;`)) === "true,true,true", await ev(`return V;`));
-  await ev(`document.querySelector(".sheet .list .row").click(); await T.sleep(1200);`);
+  r = await ev(`document.querySelector(".sheet .list .row").click(); await T.sleep(1200); const x = [document.querySelectorAll(".sheet").length, document.querySelector(".sheet-head strong")?.textContent, T.field("동").querySelector("input").value]; window.SK = x; return x.join("|");`);
+  await shot("13d-ask-unit");
+  expect("아파트 주소를 고르면 바로 동·호를 물음(동이 여럿이면 짐작해 채우지 않음)", r === "1|불이 난 집은 몇 동 몇 호인가요?|", r);
+  await ev(`await T.click("건너뛰기"); await T.sleep(200);`);
   r = await ev(`return document.querySelector(".card.site")?.innerText ?? "(없음)";`);
   expect("주소 조회 → 건축물대장 101동·철근콘크리트·지상15층·경과 16년", r.includes("101동 · 공동주택(아파트)") && r.includes("지상 15층") && r.includes("경과연수 16년"), r);
   await shot("14-site");
@@ -482,7 +485,7 @@ try {
     window.F0 = window.fetch; window.FN = { building: 0, trades: 0 }; window.FAIL = { building: 2, trades: 0 };
     window.fetch = (u, o) => { const k = String(u).includes("/building?") ? "building" : String(u).includes("/trades?") ? "trades" : null; if (k) { FN[k]++; if (FAIL[k] > 0) { FAIL[k]--; return Promise.resolve(Response.json({ error: "공공 API 응답 오류 500" }, { status: 502 })); } } return F0(u, o); };
     location.hash = "#/case/fail1/s/info"; await T.sleep(400); await T.click("🔍 조회"); await T.sleep(200); document.querySelector(".sheet .search").value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800);
-    document.querySelector(".sheet .list .row").click(); await T.sleep(2600); const b = document.querySelector(".site-fail .btn.primary");
+    document.querySelector(".sheet .list .row").click(); await T.sleep(2600); document.querySelectorAll(".sheet-wrap").forEach((x) => x.remove()); const b = document.querySelector(".site-fail .btn.primary");
     return { n: FN.building, text: document.querySelector(".card.site").innerText, seen: b?.checkVisibility(), label: b?.textContent, wide: b?.getBoundingClientRect().width > 250, count: [...document.querySelectorAll(".card.site button")].filter((x) => x.textContent.includes("다시 조회")).length };`);
   expect("건축물대장 오류: 저절로 한 번 더, 안내와 큰 [다시 조회] 단추가 바로 보임", r.n === 2 && r.seen && r.wide && r.count === 1 && r.label === "🔄 다시 조회" && r.text.includes("건축물대장 정보를 가져오지 못했습니다") && r.text.includes("다시 조회해 보세요") && r.text.includes("511만원"), JSON.stringify(r));
   await shot("30-site-fail");
@@ -518,12 +521,32 @@ try {
   // 항목 화면에서 주소 조회 → 그 항목과 다음 항목에 함께 적용
   r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "late1", name: "나중에 주소", fireDate: "2026-12-23", items: [], cats: ["building", "facility"] });
     location.hash = "#/case/late1/s/pick"; await T.sleep(400); await T.next(); await T.type("설명(품명·위치)", "안방"); await T.click("주소로 자동 채우기"); await T.sleep(200);
-    document.querySelector(".sheet .search").value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800); document.querySelector(".sheet .list .row").click(); await T.sleep(1500);
+    document.querySelector(".sheet .search").value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800); document.querySelector(".sheet .list .row").click(); await T.sleep(1500); await T.click("건너뛰기");
     const hash = location.hash, head = document.querySelector(".stephead").innerText.replace(/\\s+/g, " "), box = document.querySelector("main").innerText, open = !!document.querySelector(".card.site"), kept = T.field("설명(품명·위치)").querySelector("input").value; const a = (await st.getCase("late1")).items[0].elapsed;
     return { hash, head, open, kept, a, box: box.includes("주소 조회값") };`);
   await shot("29-item-address");
   const late = await ev(`const st = await import("/src/store.js"); await T.step("building"); await T.next(); const f = (await st.getCase("late1")).items.find((x) => x.category === "facility"); await st.deleteCase("late1"); return f?.elapsed;`);
   expect("항목 화면에서 주소 조회: 입력은 그대로, 경과 16년이 건물·부대설비에 함께 들어감", r.hash.endsWith("/what") && r.box && r.open && r.kept === "안방" && r.a === 16 && late === 16, JSON.stringify({ ...r, late }));
+
+  r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "fa1", name: "집기 면적", items: [{ id: "f1", category: "furniture", method: "simple", label: "" }], cats: ["furniture"] }); location.hash = "#/case/fa1/item/f1/area"; await T.sleep(600); return document.querySelector("main").innerText;`);
+  await shot("33-furniture-area");
+  await ev(`const st = await import("/src/store.js"); location.hash = "#/"; await T.sleep(400); await st.deleteCase("fa1");`);
+  expect("집기비품: 탄 면적이 아니라 집기가 놓여 있던 수용면적을 물음", r.includes("집기가 놓여 있던 면적은 얼마인가요?") && r.includes("수용면적") && !r.includes("탄 면적은 얼마") && r.split("바닥면적입니다").length === 2, r);
+
+  // 가재도구 집 면적: 검색어의 동·호로 바로, 단독주택은 연면적, 다가구는 직접
+  r = await ev(`const st = await import("/src/store.js"); const out = {}; const F1 = window.fetch;
+    const go = async (id, q) => { await st.putCase({ id, name: id, fireDate: "2026-12-23", items: [], cats: ["householdGoods"] }); location.hash = "#/case/" + id + "/s/info"; await T.sleep(500); await T.click("🔍 조회"); await T.sleep(200);
+      document.querySelector(".sheet .search").value = q; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800); document.querySelector(".sheet .list .row").click(); await T.sleep(2200);
+      const sheets = document.querySelectorAll(".sheet").length, li = [...document.querySelectorAll(".card.site li")].find((x) => x.textContent.includes("집 면적"))?.innerText;
+      await T.step("householdGoods"); await T.click("＋ 가재도구 추가"); await T.sleep(400); await T.page("areaM2"); const f = T.field("주택면적"); out[id] = { sheets, li, v: f.querySelector("input").value, text: f.innerText.replace(/\\s+/g, " ") }; };
+    await go("ha1", "사하구 예시로 1 101동 1203호");
+    let etc = "단독주택"; window.fetch = async (u, o) => { const r = await F1(u, o); if (!String(u).includes("/building?")) return r; const d = await r.json(); d.titles = [{ ...d.titles[0], dongNm: "", bldNm: "", mainPurps: "단독주택", etcPurps: etc, totArea: 98.5, hhld: 0, ho: 0 }]; return Response.json(d); };
+    await go("ha2", "사하구 예시로 1"); etc = "다가구주택"; await go("ha3", "사하구 예시로 1"); window.fetch = F1; return out;`);
+  await shot("32-area-multi");
+  await ev(`const st = await import("/src/store.js"); location.hash = "#/"; await T.sleep(400); for (const id of ["ha1", "ha2", "ha3"]) await st.deleteCase(id);`);
+  expect("집 면적: 검색어에 동·호를 적으면 묻지 않고 전유면적 84.97㎡", r.ha1.sheets === 0 && r.ha1.v === "84.97" && r.ha1.li.includes("84.97㎡"), JSON.stringify(r.ha1));
+  expect("집 면적: 단독주택은 연면적 98.5㎡ 자동 입력·출처 표시", r.ha2.sheets === 0 && r.ha2.v === "98.5" && r.ha2.text.includes("연면적(단독주택)"), JSON.stringify(r.ha2));
+  expect("집 면적: 다가구는 넣지 않고 그 집 면적만 넣으라고 안내", r.ha3.sheets === 0 && r.ha3.v === "" && r.ha3.text.includes("건물 전체는 98.5㎡") && r.ha3.text.includes("그 집이 쓰는 면적만"), JSON.stringify(r.ha3));
 
   // 예시 문구: 항목에 맞고, 표 검색 예시는 실제로 찾아진다
   r = await ev(`const st = await import("/src/store.js"); const out = {};
