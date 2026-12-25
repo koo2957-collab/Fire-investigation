@@ -86,6 +86,12 @@ window.T = {
   // 선택 카드(.opt): 굵은 글자가 같은 것, 없으면 그 글자로 시작하는 것 — 누르면 다음 질문으로 넘어간다
   async opt(t, root = document) { const all = [...root.querySelectorAll(".opt")]; const key = (b) => (b.querySelector("strong, .pct")?.textContent ?? b.textContent).trim();
     const b = all.find((x) => key(x) === t) ?? all.find((x) => key(x).startsWith(t)); if (!b) throw new Error("선택 카드 없음: " + t); b.click(); await T.sleep(450); },
+  // 백업 가져오기: 파일 창 대신 내용을 바로 넣는다
+  async importFile(text) { const orig = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function () { if (this.type === "file") { window.__fi = this; return; } return orig.call(this); };
+    try { await T.click("백업 가져오기"); } finally { HTMLInputElement.prototype.click = orig; }
+    const dt = new DataTransfer(); dt.items.add(new File([text], "b.json", { type: "application/json" }));
+    __fi.files = dt.files; __fi.dispatchEvent(new Event("change")); await T.sleep(900); },
   async back() { document.querySelector(".topbar .back").click(); await T.sleep(300); },
 };`;
 
@@ -100,10 +106,16 @@ try {
   await sleep(1500);
   await ev(HELPERS);
   await shot("01-list");
+  const title = await ev(`return [document.title, document.querySelector(".hero h1").textContent, (await (await fetch("manifest.webmanifest")).json()).name].join("/");`);
+  expect("제목: 탭·첫 화면·앱 이름 모두 화재피해액 계산기", title === "화재피해액 계산기/🔥 화재피해액 계산기/화재피해액 계산기", title);
+  let r = await ev(`const before = document.querySelector("main").innerText; await T.importFile('{"cases":[{"id":"home1","name":"빈 화면에서 가져옴","items":[]}]}');
+    const after = document.querySelector("main").innerText; const st = await import("/src/store.js"); await st.deleteCase("home1");
+    location.hash = "#/settings"; await T.sleep(400); const off = T.btn("백업 내보내기").disabled; location.hash = "#/"; await T.sleep(400); return { before, after, off };`);
+  expect("사건 없음: 첫 화면에서 백업 가져오기 → 목록 갱신, 내보내기는 꺼짐", r.before.includes("저장된 사건이 없습니다") && !r.before.includes("백업 내보내기") && r.after.includes("빈 화면에서 가져옴") && r.off, JSON.stringify(r));
 
   await ev(`await T.click("새 사건"); await T.sleep(400);`);
   await ev(`await T.type("대상명", "제5장 아파트 예시");`);
-  let r = await ev(`return location.hash + " | " + document.querySelector(".stephead").innerText + " | " + !!document.querySelector(".progress i") + " | " + document.querySelectorAll(".stepnav .btn").length;`);
+  r = await ev(`return location.hash + " | " + document.querySelector(".stephead").innerText + " | " + !!document.querySelector(".progress i") + " | " + document.querySelectorAll(".stepnav .btn").length;`);
   expect("새 사건 → 1단계 '언제, 어디서'(진행 막대, 아래 버튼 하나)", r.includes("/s/info") && r.includes("언제, 어디서") && r.endsWith("true | 1"), r);
   await shot("02-case-info");
 
@@ -245,15 +257,17 @@ try {
   const backup = { app: "fire-damage-calculator", format: 1, cases: [{ id: "imp1", name: "가져온 사건", fireDate: "2026-12-01", items: [
     { id: "i1", category: "building", method: "standard", unitPrice: 704, area: 10, elapsed: 0, life: 50, lossTable: "building", lossOption: "B9", lossRate: 10 },
     { id: "i2", category: "nope", method: "x" }] }] };
-  await ev(`location.hash = "#/"; await T.sleep(500);
-    const orig = HTMLInputElement.prototype.click;
-    HTMLInputElement.prototype.click = function () { if (this.type === "file") { window.__fi = this; return; } return orig.call(this); };
-    await T.click("백업 가져오기");
-    const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(backup))}], "b.json", { type: "application/json" }));
-    __fi.files = dt.files; __fi.dispatchEvent(new Event("change")); await T.sleep(900);
-    HTMLInputElement.prototype.click = orig;`);
-  r = await ev(`return document.querySelector("main").innerText;`);
-  expect("백업 가져오기: 사건 추가, 총 774천원(704×1.1)", r.includes("가져온 사건") && r.includes("774천원"), r);
+  r = await ev(`location.hash = "#/"; await T.sleep(500); const home = document.querySelector("main").innerText;
+    location.hash = "#/settings"; await T.sleep(500); const before = document.querySelector("main").innerText;
+    const orig = HTMLAnchorElement.prototype.click; let file = "";
+    HTMLAnchorElement.prototype.click = function () { if (this.download) { file = this.download; return; } return orig.call(this); };
+    try { await T.click("백업 내보내기"); await T.sleep(300); } finally { HTMLAnchorElement.prototype.click = orig; }
+    return { home, before, file, after: document.querySelector("main").innerText, day: new Date().toLocaleDateString("sv-SE") };`);
+  expect("백업은 설정에만 있고, 내보내면 마지막 백업 날짜 표시", !r.home.includes("백업") && r.before.includes("마지막 백업: 없음") && r.file.startsWith("화재피해액-백업-") && r.after.includes("마지막 백업: " + r.day), JSON.stringify(r));
+  await shot("12-settings-backup");
+  await ev(`await T.importFile(${JSON.stringify(JSON.stringify(backup))});`);
+  r = await ev(`return location.hash + document.querySelector("main").innerText;`);
+  expect("백업 가져오기: 사건 추가, 총 774천원(704×1.1)", !r.startsWith("#/settings") && r.includes("가져온 사건") && r.includes("774천원"), r);
   await shot("12-list-imported");
 
   // 첫 화면 편집: 평소에는 삭제가 안 보이고, 편집에서 고른 사건만(여러 건도) 지워진다. 취소·완료하면 그대로

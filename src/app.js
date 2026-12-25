@@ -87,14 +87,11 @@ function caseResult(c) {
 async function viewList() {
   const cases = await store.allCases();
   mount(
-    h("header", { class: "hero" }, h("a", { class: "hero-set", href: "#/settings" }, "⚙ 설정"), h("h1", {}, "🔥 화재피해액 산정"), h("p", {}, "현장 입력용 · 2026 산정매뉴얼 기준")),
+    h("header", { class: "hero" }, h("a", { class: "hero-set", href: "#/settings" }, "⚙ 설정"), h("h1", {}, "🔥 화재피해액 계산기"), h("p", {}, "현장 입력용 · 2026 산정매뉴얼 기준")),
     h("main", { class: "page" },
       h("button", { class: "btn primary big", onclick: newCase }, "+ 새 사건"),
-      h("div", { class: "actions two" },
-        h("button", { class: "btn", disabled: !cases.length, onclick: () => exportCases(cases, `화재피해액-백업-${today()}.json`) }, "백업 내보내기"),
-        h("button", { class: "btn", onclick: importBackup }, "백업 가져오기")),
       cases.some((c) => c.trial) ? h("a", { class: "btn", href: "#/trial" }, "🧪 시범 운영 결과") : null,
-      cases.length === 0 ? h("p", { class: "empty" }, "저장된 사건이 없습니다.") :
+      cases.length === 0 ? h("div", { class: "empty" }, h("p", {}, "저장된 사건이 없습니다."), h("button", { type: "button", class: "linkbtn", onclick: importBackup }, "백업 가져오기")) :
         caseList(cases),
       disclaimer()));
 }
@@ -775,19 +772,21 @@ async function exportCases(cases, name) {
   const data = { app: "fire-damage-calculator", format: 1, exportedAt: new Date().toISOString(), cases };
   return saveFile(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }), name, "application/json");
 }
+// 내보냈으면 true, 공유창에서 취소했으면 false
 async function saveFile(blob, name, type) {
   const fileName = name.replace(/[\\/:*?"<>|]/g, "_");
   // 휴대폰은 공유창(카카오톡·메일·드라이브 저장)으로, PC는 다운로드로
   if (matchMedia("(pointer: coarse)").matches && navigator.canShare) {
     const file = new File([blob], fileName, { type });
     if (navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: fileName }); return; } catch (e) { if (e.name === "AbortError") return; }
+      try { await navigator.share({ files: [file], title: fileName }); return true; } catch (e) { if (e.name === "AbortError") return false; }
     }
   }
   const a = h("a", { href: URL.createObjectURL(blob), download: fileName });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast(`${fileName} 저장`);
+  return true;
 }
 
 function importBackup() {
@@ -809,7 +808,7 @@ function importBackup() {
         await store.putCase(cs); count++;
       }
       toast(`사건 ${count}건을 가져왔습니다`);
-      viewList();
+      if (/^#?\/?$/.test(location.hash)) await route(); else go("#/");
     } catch (e) { alert(`가져오기 실패: ${e.message}`); }
   } });
   document.body.append(inp);
@@ -1450,7 +1449,24 @@ async function viewTrialAll() {
 }
 
 // ── 설정 ──────────────────────────────────────────────
-function viewSettings() {
+// 설정 화면의 백업 칸 — 모든 사건 내보내기·가져오기
+const LAST_BACKUP = "fd.lastBackup";
+function backupCard(cases) {
+  const last = h("p", { class: "hint" });
+  const showLast = () => { const t = localStorage.getItem(LAST_BACKUP); last.textContent = `마지막 백업: ${t ? new Date(t).toLocaleDateString("sv-SE") : "없음"}`; };
+  showLast();
+  return h("section", { class: "card" }, h("h2", {}, "백업"),
+    h("p", { class: "hint" }, "사건은 이 기기에만 저장됩니다. 기기를 바꾸거나 브라우저 데이터를 지우기 전에 내보내 두세요. 현장사진은 백업 파일에 들어가지 않습니다."),
+    last,
+    h("div", { class: "actions two" },
+      h("button", { class: "btn", disabled: !cases.length, onclick: async () => {
+        if (await exportCases(cases, `화재피해액-백업-${today()}.json`)) { localStorage.setItem(LAST_BACKUP, new Date().toISOString()); showLast(); }
+      } }, "백업 내보내기"),
+      h("button", { class: "btn", onclick: importBackup }, "백업 가져오기")));
+}
+
+async function viewSettings() {
+  const cases = await store.allCases();
   const cur = relaySettings();
   const url = h("input", { value: cur.url, placeholder: "https://fire-damage-relay.○○.workers.dev", inputMode: "url", autocapitalize: "off" });
   const tok = h("input", { value: cur.token, placeholder: "중계 서버에 정한 접근코드", type: "password", autocomplete: "off" });
@@ -1460,6 +1476,7 @@ function viewSettings() {
   };
   mount(topbar("설정", { hash: "#/", label: "목록" }),
     h("main", { class: "page" },
+      backupCard(cases),
       h("section", { class: "card" }, h("h2", {}, "주소 연동 (중계 서버)"),
         h("p", { class: "hint" }, "건축물대장·실거래가·공시지가는 중계 서버를 거쳐 조회합니다. 공공 API 인증키는 중계 서버에만 두고 이 앱에는 넣지 않습니다."),
         field("중계 서버 주소", url), field("접근코드", tok),
