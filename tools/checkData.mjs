@@ -43,7 +43,7 @@ const lr = load("lossRate.json");
 for (const [k, t] of Object.entries(lr)) {
   if (k.startsWith("_")) continue;
   for (const o of t.options)
-    if (!(o.min <= o.value && o.value <= o.max)) fail(`손해율 ${k}/${o.id} 범위 밖`);
+    if (!(o.min <= (o.value ?? o.min) && (o.value ?? o.min) <= o.max)) fail(`손해율 ${k}/${o.id} 범위 밖`);
 }
 ok("손해율 범위");
 

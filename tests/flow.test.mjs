@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { markDraft, isBlank, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, unknownYear, usedPrice, goodCondition, specialOrder, planMove } from "../src/flow.js";
-import { CAT, CATEGORIES } from "../src/forms.js";
+import { CAT, CATEGORIES, methodOf, questionOf, missingField, activeItem } from "../src/forms.js";
 import { calcItem } from "../src/engine.js";
 
 test("빈 항목: 입력하지 않으면 사라지고, 입력·사진이 있으면 남는다", () => {
@@ -61,6 +61,56 @@ test("산정방식을 바꿔도 뜻이 다른 금액이 섞이지 않고, 되돌
   const b = { category: "building", method: "standard", unitPrice: 1000, area: 10, residualRateOverride: 76.89, overrideReason: "복합구조" };
   to(b, "demolition"); assert.deepEqual([b.unitPrice, b.residualRateOverride], [1000, undefined]);
   to(b, "standard"); assert.equal(to({ ...b, residualRateOverride: 76.89 }, "repair").residualRateOverride, 76.89, "복합구조 잔가율은 수리비에도 쓴다");
+});
+
+test("산정방식을 바꾸면 앞 방식의 근거가 새 값에 붙지 않고, 내용연수 근거는 남는다", () => {
+  const to = (it, id) => changeMethod(it, id, CAT[it.category].methods);
+  const g = { category: "furniture", method: "simple", unitPrice: 180, area: 10, source: "집기 ㎡당 단가 사무실 상" };
+  to(g, "individual"); assert.equal(g.source, undefined, "㎡당 단가의 근거가 재구입비에 남지 않는다");
+  Object.assign(g, { price: 500, source: "별표10 책상 500천원, 내용연수 5년", priceSourceType: "시가조사표", priceDate: "2026-12-20", life: 5 });
+  to(g, "simple"); assert.deepEqual([g.source, g.priceSourceType, g.lifeSource], ["집기 ㎡당 단가 사무실 상", undefined, "별표10 책상, 내용연수 5년"]);
+  to(g, "individual"); assert.deepEqual([g.source, g.priceSourceType, g.priceDate, g.lifeSource], ["별표10 책상 500천원, 내용연수 5년", "시가조사표", "2026-12-20", undefined]);
+  const b = { category: "building", method: "standard", unitPrice: 1520, life: 50, source: "별표4 아파트 1,520천원/㎡, 내용연수 50년" };
+  to(b, "demolition"); assert.equal(b.source, "별표4 아파트 1,520천원/㎡, 내용연수 50년", "같은 신축단가를 쓰는 방식끼리는 근거도 함께");
+  to(b, "repair"); assert.deepEqual([b.source, b.life, b.lifeSource], [undefined, 50, "별표4 아파트, 내용연수 50년"]);
+  to(b, "standard"); assert.deepEqual([b.source, b.lifeSource], ["별표4 아파트 1,520천원/㎡, 내용연수 50년", undefined]);
+});
+
+test("빠진 칸은 묻는 순서대로 하나씩 알리고, 정해진 칸·비워도 되는 칸은 묻지 않는다", () => {
+  const miss = (it) => missingField({ quotes: undefined, ...it });
+  assert.deepEqual(miss({ category: "building", method: "standard" }), { k: "unitPrice", text: "신축단가를 입력하세요" });
+  assert.deepEqual(miss({ category: "householdGoods", method: "simple" }), { k: "houseType", text: "주택종류를 고르세요" });
+  assert.deepEqual(miss({ category: "householdGoods", method: "simple", houseType: "apt" }), { k: "state", text: "가재 상태를 고르세요" });
+  assert.deepEqual(miss({ category: "machinery", method: "repair", quotes: [undefined] }), { k: "quotes", text: "수리비 견적을 입력하세요" });
+  assert.equal(miss({ category: "machinery", method: "repair", quotes: [100] }).k, "elapsed", "재구입비는 비워도 된다");
+  assert.equal(miss({ category: "building", method: "repair", quotes: [100], residualRateOverride: 76.89 }), undefined, "잔가율을 직접 정하면 경과·내용연수를 묻지 않는다");
+  const s = { category: "structure", method: "simple", unitPrice: 110, units: 10, elapsed: 10 };
+  assert.deepEqual(miss(s), { k: "lossRate", text: "손해율: 피해 상황을 고르세요" });
+  assert.equal(miss({ ...s, lossRate: 40, lossOption: "B5" }), undefined, "구축물 내용연수 50년은 정해져 있다");
+  assert.deepEqual(miss({ category: "householdGoods", method: "lumpSum", price: 100, lossOption: "H5" }), { k: "lossRate", text: "손해율을 입력하세요" }, "직접 넣는 손해율이 비었다");
+  assert.equal(miss({ category: "vehicle", method: "market", price: 8000, qty: 1 }), undefined);
+});
+
+test("계산·조사서에 쓰는 사본: 지금 방식에 없는 값은 빼고 정해진 값은 채운다", () => {
+  const it = { category: "machinery", method: "book", label: "선반", value: 100, price: 900, qty: 3, elapsed: 5, elapsedNote: "2020-01-01 ~ 2026-12-20", life: 10, lifeSource: "별표8", quotes: [1, 2], spec: "5마력", lossRate: 100 };
+  assert.deepEqual(activeItem(it), { category: "machinery", method: "book", label: "선반", value: 100, spec: "5마력", lossRate: 100 });
+  assert.equal(it.price, 900, "넣은 자료는 그대로 둔다");
+  assert.deepEqual(activeItem({ category: "vehicle", method: "repair", quotes: [null, 200, undefined] }).quotes, [200]);
+  assert.equal(activeItem({ category: "structure", method: "simple" }).life, 50);
+  assert.equal(activeItem({ category: "artwork", method: "appraisal", value: 1 }).lossRate, 100);
+  // 어떤 방식에서 넣은 값이든, 정해진 값만 비우면 정해진 값으로 계산된다
+  assert.equal(calcItem(activeItem({ category: "structure", method: "simple", unitPrice: 110, units: 100, elapsed: 10, lossRate: 40 })).amount, 3696);
+});
+
+test("경과연수는 대상마다 매뉴얼의 기준일로 묻는다", () => {
+  const q = (category, method) => { const f = methodOf({ category, method }).fields.find((x) => x.k === "elapsed"); return [questionOf(f), f.from]; };
+  assert.deepEqual(q("building", "standard"), ["지은 지 몇 년 됐나요?", "사용승인일(불분명하면 실제 사용한 날)"]); // 35쪽
+  assert.deepEqual(q("facility", "simple"), ["설치한 지 몇 년 됐나요?", "설치일(준공일·사용일)"]); // 50·91쪽
+  assert.deepEqual(q("machinery", "replacement"), ["만든 지 몇 년 됐나요?", "제작일"]); // 55쪽
+  assert.deepEqual(q("tools", "individual"), ["만든 지 몇 년 됐나요?", "제작일"]); // 59쪽
+  assert.deepEqual(q("furniture", "individual"), ["산 지 몇 년 됐나요?", "구입일"]); // 63쪽
+  assert.deepEqual(q("householdGoods", "individual"), ["산 지 몇 년 됐나요?", "구입일"]); // 68쪽
+  for (const c of CATEGORIES) for (const m of c.methods) for (const f of m.fields) if (f.type !== "loss") assert.ok(!/undefined/.test(questionOf(f) + (f.hint ?? "")), `${c.id}:${m.id}:${f.k}`);
 });
 
 test("내용연수만 고르면 이미 넣은 가격은 그대로", () => {

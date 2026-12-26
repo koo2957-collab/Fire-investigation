@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   roundHalfUp, residualRate, compositeResidualRate, elapsedYears, renovationElapsed,
-  usedGoodsReplacementCost, householdSimpleBasis, checkLossRate, calcItem, calcCase,
+  usedGoodsReplacementCost, householdSimpleBasis, checkLossRate, calcItem, calcCase, FINAL_RESIDUAL, newCostName,
 } from "../src/engine.js";
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url), "utf8"));
@@ -149,4 +149,43 @@ test("재고 환입금액 공제, 기타 재구입비(최종잔가율 10%), 해�
   const r = { category: "machinery", method: "repair", quotes: [230, 230], replacementCost: 1000, elapsed: 5, life: 10 };
   assert.equal(calcItem(r, {}).amount, 127);
   assert.equal(calcItem({ ...r, sideCost: 50 }, {}).amount, 230);
+});
+
+test("수리비: 견적마다 검사하고, 새것 값의 이름은 대상에 맞춘다", () => {
+  const r = { category: "machinery", method: "repair", quotes: [300, 500], replacementCost: 1000, elapsed: 5, life: 10 };
+  const no = (p, re) => assert.throws(() => calcItem({ ...r, ...p }, {}), re, JSON.stringify(p));
+  no({ quotes: [1000, -200] }, /quotes.*작을 수/); // 평균은 0보다 크지만 잘못 넣은 값이다
+  no({ quotes: [] }, /quotes.*필요/);
+  no({ replacementCost: 0 }, /replacementCost.*커야/);
+  no({ replacementCost: -1 }, /replacementCost.*작을 수/);
+  no({ sideCost: 900 }, /sideCost.*견적보다/);
+  no({ life: 0 }, /life.*커야/);
+  assert.deepEqual(["building", "structure", "facility", "businessFacility", "machinery", "householdGoods"].map(newCostName), ["재건축비", "재건축비", "재설비비", "재시설비", "재구입비", "재구입비"]);
+  assert.match(calcItem({ ...r, category: "facility", quotes: [100, 100] }, {}).formula, /재설비비의 20% 미만 → 감가 없음/);
+  assert.match(calcItem({ ...r, category: "building", replacementCost: undefined }, {}).warnings[0], /^재건축비를 넣으면/);
+});
+
+test("예술품·귀중품·동식물: 수량을 산식에 적고, 손해율은 따로 낮췄을 때만 적는다", () => {
+  const a = (p) => calcItem({ category: "artwork", method: "appraisal", value: 5000, qty: 2, ...p }, {});
+  assert.equal(a({}).formula, "감정가 5,000 × 2개 (감가 없음) = 10,000천원");
+  assert.equal(a({ lossRate: 100 }).formula, a({}).formula);
+  assert.equal(a({ lossRate: 40 }).formula, "감정가 5,000 × 2개 (감가 없음) × 손해율 40% = 4,000천원");
+});
+
+test("가재도구 간이평가: 면적·인원·주택가격이 0이면 계산하지 않는다", () => {
+  const h = { category: "householdGoods", method: "simple", houseType: "apt", state: "중", areaM2: 66, persons: 3, priceManwon: 400, lossRate: 100 };
+  assert.equal(calcItem(h, ctx).amount, 22357);
+  for (const k of ["areaM2", "persons", "priceManwon"]) assert.throws(() => calcItem({ ...h, [k]: 0 }, ctx), new RegExp(`${k}.*커야`));
+  assert.throws(() => calcItem({ ...h, houseType: undefined }, ctx), /houseType.*필요/);
+});
+
+test("rules.json에 적은 값과 엔진이 쓰는 값이 같다", () => {
+  const { _note, ...rates } = rules.finalResidualRate;
+  assert.deepEqual(rates, FINAL_RESIDUAL);
+  const { below, between, atOrAbove } = rules.renovation;
+  assert.deepEqual([below.ratio, between.to - 0.01, atOrAbove.ratio].map((x) => renovationElapsed(10, 4, x).elapsed), [7, 7, 4]);
+  assert.equal(renovationElapsed(10, 4, below.ratio - 0.01).elapsed, 10);
+  const { min, max } = rules.usedGoods.unknownYearNewPriceRatio, used = (r) => usedGoodsReplacementCost({ newPrice: 1, unknownYear: true, unknownYearRatio: r });
+  used(min); used(max); assert.throws(() => used(min - 0.01)); assert.throws(() => used(max + 0.01));
+  assert.equal(rules.summary.multiplier, 1 + rules.debrisRemoval.rate);
 });

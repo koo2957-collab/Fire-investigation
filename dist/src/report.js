@@ -2,7 +2,7 @@
 // 화면과 분리된 순수 함수. 계산이 끝난 항목(entries)과 사건 총괄(sum)을 받아 표·산출과정 데이터를 만든다.
 // 금액 단위는 천원(제5장 예시와 같음). 표의 피해액은 엔진이 반올림한 값을 그대로 쓴다.
 import { kstStamp } from "./photo.js";
-import { FINAL_RESIDUAL, roundHalfUp } from "./engine.js";
+import { FINAL_RESIDUAL, roundHalfUp, newCostName } from "./engine.js";
 import { CAT, methodOf } from "./forms.js";
 import { isTaxPrice, TAX_NOTE } from "./vehicle.js";
 import { titleSummary, autoNotes } from "./lookup.js";
@@ -18,7 +18,7 @@ const nr = (v) => (v == null || Number.isNaN(v) ? "" : n(roundHalfUp(v))); // �
 
 // 서식의 '구분' — 주요 산정방식 이름(제4장 제4절 2. 작성)
 const KIND = {
-  "building:standard": "구체적", "building:demolition": "기타(철거예정)", "building:cultural": "기타(문화재)",
+  "building:standard": "구체적", "building:demolition": "기타(철거예정)", "building:cultural": "기타(문화재)", "building:repair": "기타(수리비)",
   "facility:simple": "간이평가", "facility:actual": "구체적",
   "structure:simple": "간이평가", "structure:book": "회계장부", "structure:originalCost": "원시건축비",
   "businessFacility:simple": "간이평가",
@@ -37,7 +37,7 @@ const KIND = {
 export const kindOf = (it) => KIND[`${it.category}:${it.method}`] ?? (it.method === "repair" ? "수리비" : methodOf(it)?.name ?? it.method);
 
 // 재설비비율 → 설비종류 이름(표3-6 간이평가)
-const RATIO_KIND = { 0.05: "전기설비와 위생설비", 0.1: "전기·위생·난방설비", 0.15: "전기·위생·난방·소화·승강기설비", 0.2: "전기·위생·냉난방·소화·승강기·수변전설비" };
+export const RATIO_KIND = { 0.05: "전기설비와 위생설비", 0.1: "전기·위생·난방설비", 0.15: "전기·위생·난방·소화·승강기설비", 0.2: "전기·위생·냉난방·소화·승강기·수변전설비" };
 
 const repairBase = (it) => {
   const q = Array.isArray(it.quotes) ? it.quotes.filter((x) => x != null) : [];
@@ -165,7 +165,7 @@ export function explain(it, r, D) {
   const fr = FINAL_RESIDUAL[it.category];
 
   if (it.source) lines.push(`단가 근거: ${it.source}`);
-  if (it.priceSourceType) lines.push(`${it.category === "vehicle" ? "시세 근거" : "재구입비 근거 종류"}: ${it.priceSourceType}${it.priceDate ? ` (조회일 ${it.priceDate})` : ""}`);
+  if (it.priceSourceType) lines.push(`${it.category === "vehicle" ? "시세 근거" : `${newCostName(it.category)} 근거 종류`}: ${it.priceSourceType}${it.priceDate ? ` (조회일 ${it.priceDate})` : ""}`);
   if (key === "vehicle:market" && isTaxPrice(it)) lines.push(`${TAX_NOTE}: ${it.vref.text}`);
   if (it.photoIds?.length) lines.push(`현장사진 ${it.photoIds.length}장(조사 기기 보관)`);
   if (it.lifeSource) lines.push(`내용연수 근거: ${it.lifeSource}`);
@@ -177,6 +177,7 @@ export function explain(it, r, D) {
     lines.push(`재고자산 추정액 = 연간매출액 ${n(it.annualSales)}천원 ÷ 재고자산회전율 ${n(it.turnover)}회 = ${n(baseOf(it), 2)}천원`);
   const q = Array.isArray(it.quotes) ? it.quotes.filter((x) => x != null) : [];
   if (q.length) lines.push(`수리비 견적 ${q.length}건(${q.map((x) => n(x)).join(", ")}천원) 평균 ${n(repairBase(it), 2)}천원`);
+  if (it.method === "repair" && it.replacementCost != null) lines.push(`감가 여부: ${newCostName(it.category)} ${n(it.replacementCost)}천원의 20%인 ${n(it.replacementCost * 0.2, 2)}천원과 비교`);
   if (it.method === "repair" && it.sideCost) lines.push(`견적 중 해체·재조립·검사·운반비 ${n(it.sideCost)}천원은 감가 여부(재구입비의 20%)를 따질 때 제외`);
   if (it.salvage && it.category === "inventory") lines.push(`남은 물건의 환입금액 ${n(it.salvage)}천원을 피해액에서 공제`);
   if (it.elapsedNote && it.elapsed != null) lines.push(`경과연수 ${yr(it.elapsed)}년: ${it.elapsedNote}`);
@@ -205,9 +206,8 @@ export function explain(it, r, D) {
   const lt = it.lossTable && D?.lossRate?.[it.lossTable];
   const o = lt?.options.find((x) => x.id === it.lossOption);
   if (o) {
-    let s = `손해율 ${n(it.lossRate)}%: '${o.desc}'에 해당(${lt.table})`;
-    if (it.lossRate !== o.value) s += `. 기본 ${n(o.value)}%에서 조정 — 사유: ${it.lossReason?.trim() || "(미기재)"}`;
-    lines.push(s);
+    const why = it.lossReason?.trim() || "(미기재)";
+    lines.push(`손해율 ${n(it.lossRate)}%: ${o.value == null ? `${o.desc} — 근거: ${why}` : `'${o.desc}'에 해당(${lt.table})${it.lossRate !== o.value ? `. 기본 ${n(o.value)}%에서 조정 — 사유: ${why}` : ""}`}`);
   }
 
   // 가재도구 간이평가 기준액
@@ -217,10 +217,7 @@ export function explain(it, r, D) {
   }
 
   lines.push(`피해액 = ${r.formula}`);
-  for (const w of r.warnings ?? []) {
-    if (it.elapsedNote && w.startsWith("경과연수: ")) continue; // 위 경과연수 줄과 같은 내용
-    if (!lines.some((l) => l.includes(w))) lines.push(`※ ${w}`);
-  }
+  for (const w of r.warnings ?? []) if (!lines.some((l) => l.includes(w))) lines.push(`※ ${w}`);
   if (it.note?.trim()) lines.push(it.note.trim());
   return lines;
 }

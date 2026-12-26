@@ -129,6 +129,24 @@ for (const [c, m] of METHODS) test(`${c.name} · ${m.name}: 무작위 3,000건�
   }
 });
 
+// 화면·조사서에 적히는 산식 글을 그대로 계산해 본다: 한글 이름과 설명 괄호를 빼고 숫자와 기호만 남긴다
+const evalText = (text) => {
+  const t = text.replace(/ = [\d,]+천원$/, "").replace(/,/g, "")
+    .replace(/\([^()]*[가-힣][^()]*\)/g, "").replace(/\[0\.2[^\]]*\] /, "") // 설명 괄호, 철거예정 잔가율의 풀이
+    .replace(/[가-힣㎡·]+/g, " ").replace(/÷/g, "/").replace(/×/g, "*").replace(/−/g, "-").replace(/([\d.]+)%/g, "($1/100)");
+  assert.match(t, /^[\d\s.()[\]*/+-]+$/, text);
+  return Function(`return ${t.replace(/\[/g, "(").replace(/\]/g, ")")}`)();
+};
+test("산식 글을 그대로 계산하면 적힌 피해액이 나온다", () => {
+  for (const [c, m] of METHODS) for (let n = 0; n < 200; n++) {
+    const it = { category: c.id, method: m.id };
+    for (const f of [...m.fields].sort((a, b) => (a.k === "life" ? -1 : b.k === "life" ? 1 : 0))) if (f.type !== "text") it[f.k] = val(f, it);
+    const r = calcItem(it, ctx), got = Math.max(0, evalText(r.formula));
+    // 산식에는 소수 넷째 자리까지만 적으므로(견적 평균 등) 그만큼은 어긋날 수 있다
+    assert.ok(Math.abs(got - r.amount) <= 0.5 + 1e-6 + Math.abs(got) * 1e-6, `${r.formula} ← ${got} ${JSON.stringify(it)}`);
+  }
+});
+
 test("잔가율: 경과 0~100년 × 내용연수 1~100년, 0.8·0.9 모두 셋째 자리 반올림 값과 같다", () => {
   for (let l = 1; l <= 100; l++) for (let e = 0; e <= 100; e++) {
     assert.equal(residualRate(0.2, e, l), num(rateOf("building", e, l)), `0.8 ${e}/${l}`);

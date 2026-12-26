@@ -15,6 +15,9 @@ export const FINAL_RESIDUAL = {
   building: 0.2, facility: 0.2, structure: 0.2, householdGoods: 0.2,
   businessFacility: 0.1, machinery: 0.1, tools: 0.1, furniture: 0.1, otherTransport: 0.1, other: 0.1,
 };
+// '새것 값'의 매뉴얼 이름 — 수리비가 이 금액의 20% 미만이면 감가하지 않는다
+const NEW_COST = { building: "재건축비", structure: "재건축비", facility: "재설비비", businessFacility: "재시설비" };
+export const newCostName = (cat) => NEW_COST[cat] ?? "재구입비";
 
 // 잔가율(%) = max(최종잔가율, 1-(1-최종잔가율)×경과/내용) → % 소수 둘째 자리까지 반올림(예: 91.47)
 // 매뉴얼 예시는 이 반올림 값을 계산에 쓴다(점포 330㎡ → 99,128).
@@ -93,16 +96,17 @@ export function checkLossRate(lossTables, table, optionId, value) {
 
 // ── 항목 계산 ─────────────────────────────────────────
 const pct = (v) => v / 100;
-const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString("ko-KR") : String(n));
+const fmt = (n) => n.toLocaleString("ko-KR", { maximumFractionDigits: 4 });
 
 // 빠진 값, 음수, 0으로 나누기, 100%를 넘는 손해율을 막는다
+const POSITIVE = new Set(["totalUnits", "turnover", "life", "replacementCost", "areaM2", "persons", "priceManwon"]);
 function need(item, ...keys) {
   for (const k of keys) {
     const v = item[k];
-    if (v == null || Number.isNaN(v)) throw new Error(`${item.category}/${item.method}: '${k}' 값이 필요합니다`);
+    if (v == null || Number.isNaN(v)) throw new Error(`'${k}' 값이 필요합니다`);
     if (v < 0) throw new Error(`'${k}' 값은 0보다 작을 수 없습니다`);
     if (k === "lossRate" && v > 100) throw new Error(`'${k}' 값은 100%를 넘을 수 없습니다`);
-    if ((k === "totalUnits" || k === "turnover") && !(v > 0)) throw new Error(`'${k}' 값은 0보다 커야 합니다`);
+    if (POSITIVE.has(k) && !(v > 0)) throw new Error(`'${k}' 값은 0보다 커야 합니다`);
   }
 }
 // 피해비율 = 피해단위 ÷ 전체단위
@@ -122,20 +126,19 @@ function resid(item, cat) {
 }
 
 function repair(item, cat, rules, depreciate = true) {
-  let cost = item.repairCost;
-  const warnings = [];
-  if (Array.isArray(item.quotes)) {
-    if (item.quotes.length < (rules?.repairCost?.minQuotes ?? 2)) warnings.push("견적은 2곳 이상 받아 평균합니다");
-    cost = item.quotes.reduce((s, q) => s + q, 0) / item.quotes.length;
-  }
-  if (cost == null) throw new Error("수리비(repairCost 또는 quotes)가 필요합니다");
+  const quotes = Array.isArray(item.quotes) ? item.quotes : [item.repairCost]; // repairCost: 견적 하나만 받던 옛 자료
+  for (const q of quotes.length ? quotes : [null]) need({ ...item, quotes: q }, "quotes"); // 견적마다 검사(평균이 0 이상이어도 음수는 안 됨)
+  const cost = quotes.reduce((s, q) => s + q, 0) / quotes.length;
+  const warnings = Array.isArray(item.quotes) && quotes.length < (rules?.repairCost?.minQuotes ?? 2) ? ["견적은 2곳 이상 받아 평균합니다"] : [];
   if (!depreciate) return { raw: cost, formula: `수리비 ${fmt(cost)} (감가 없음)`, warnings };
-  const limit = rules?.repairCost?.noDepreciationBelowRatio ?? 0.2;
-  if (!(cost >= 0)) throw new Error("수리비 견적은 0보다 작을 수 없습니다");
+  const limit = rules?.repairCost?.noDepreciationBelowRatio ?? 0.2, name = newCostName(cat);
+  if (item.replacementCost != null) need(item, "replacementCost");
+  if (item.sideCost != null) need(item, "sideCost");
+  if (item.sideCost > cost) throw new Error("'sideCost' 값이 수리비 견적보다 큽니다");
   // 20% 판단에서는 해체·재조립·검사·운반비를 뺀다(제3장 기계장치 수리비)
   if (item.replacementCost != null && cost - (item.sideCost ?? 0) < item.replacementCost * limit)
-    return { raw: cost, formula: `수리비 ${fmt(cost)} (${item.sideCost ? `해체·운반비 등 ${fmt(item.sideCost)} 제외 시 ` : ""}재구입비의 20% 미만 → 감가 없음)`, warnings };
-  if (item.replacementCost == null) warnings.push("재구입비를 넣으면 '수리비 20% 미만 감가 없음'을 판단합니다");
+    return { raw: cost, formula: `수리비 ${fmt(cost)} (${item.sideCost ? `해체·운반비 등 ${fmt(item.sideCost)} 제외 시 ` : ""}${name}의 20% 미만 → 감가 없음)`, warnings };
+  if (item.replacementCost == null) warnings.push(`${name}를 넣으면 '수리비 20% 미만 감가 없음'을 판단합니다`);
   const r = resid(item, cat);
   return { raw: cost * pct(r.rate), residualRate: r.rate, formula: `수리비 ${fmt(cost)} × 잔가율 ${r.rate}%`, warnings };
 }
@@ -175,6 +178,8 @@ export function calcItem(item, ctx = {}) {
     const l = loss ?? 100;
     return { raw: base * pct(l), formula: `${baseText} × 손해율 ${l}%`, warnings: [] };
   };
+  // 예술품·귀중품·동식물은 매뉴얼에 손해율이 없다. 따로 낮춰 잡았을 때만 산식에 적는다
+  const asIs = (base, baseText) => ((loss ?? 100) === 100 ? { raw: base, formula: baseText, warnings: [] } : noDep(base, baseText));
 
   switch (`${cat}:${m}`) {
     // 건물
@@ -229,7 +234,7 @@ export function calcItem(item, ctx = {}) {
     case "furniture:simple":
       need(item, "unitPrice", "area"); out = lumpSum(item.unitPrice * item.area, `㎡당 단가 ${fmt(item.unitPrice)} × 수용면적 ${fmt(item.area)}㎡`); break;
     case "householdGoods:simple": {
-      need(item, "lossRate");
+      need(item, "houseType", "state", "areaM2", "persons", "priceManwon", "lossRate");
       if (!householdGoods) throw new Error("가재도구 간이평가에는 householdGoods 기준표가 필요합니다");
       const b = householdSimpleBasis(householdGoods, item);
       const parts = Object.values(b);
@@ -250,12 +255,12 @@ export function calcItem(item, ctx = {}) {
       out = salvage(item, noDep(item.annualSales / item.turnover, `연간매출액 ${fmt(item.annualSales)} ÷ 재고자산회전율 ${item.turnover}`)); break;
     // 예술품·귀중품
     case "artwork:appraisal": case "valuables:appraisal":
-      need(item, "value"); out = noDep(item.value * qty, `감정가 ${fmt(item.value)} (감가 없음)`); break;
+      need(item, "value"); out = asIs(item.value * qty, `감정가 ${fmt(item.value)} × ${fmt(qty)}개 (감가 없음)`); break;
     case "artwork:restoration": case "valuables:restoration":
       need(item, "cost"); out = { raw: item.cost, formula: `원상복구비 ${fmt(item.cost)}`, warnings: [] }; break;
     // 동식물
     case "animalPlant:market":
-      need(item, "price"); out = noDep(item.price * qty, `시중매매가 ${fmt(item.price)} × ${fmt(qty)}`); break;
+      need(item, "price"); out = asIs(item.price * qty, `시중매매가 ${fmt(item.price)} × ${fmt(qty)}`); break;
     case "animalPlant:treatment":
       need(item, "cost"); out = { raw: item.cost, formula: `치료비 ${fmt(item.cost)}`, warnings: [] }; break;
     // 임야

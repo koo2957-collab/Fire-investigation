@@ -43,6 +43,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--ink); outli
 .inrow input { flex: 1; font-size: 18px; text-align: right; font-variant-numeric: tabular-nums; }
 .unit { color: var(--muted); font-size: 14px; min-width: 52px; }
 .hint { color: var(--muted); font-size: 12.5px; }
+.hint, .warn, .src, .empty, .disclaimer { word-break: keep-all; overflow-wrap: anywhere; } /* 낱말 가운데서 줄이 바뀌지 않게 */
 .src { color: var(--re); font-size: 12.5px; }
 .warn { color: var(--warn); font-size: 13px; margin: 2px 0; }
 .need { color: var(--danger); font-weight: 600; margin: 0; }
@@ -142,7 +143,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--ink); outli
 
 table.sum { width: 100%; border-collapse: collapse; background: var(--card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); }
 .sum th, .sum td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-weight: 400; }
-.sum th { text-align: left; } .sum td { text-align: right; font-variant-numeric: tabular-nums; }
+.sum th { text-align: left; } .sum td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sum tr.strong th, .sum tr.strong td { font-weight: 700; background: #faf8f5; }
 .sum tr.muted th, .sum tr.muted td { color: var(--muted); font-size: 14px; }
 .card.total { align-items: center; text-align: center; }

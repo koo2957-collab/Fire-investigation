@@ -1,43 +1,16 @@
 // 시험절차서.md 만들기 — tests/scenarios.mjs(시험 상황 8건)를 사람이 화면에서 그대로 따라 할 순서로 적는다.
 // 사용: node tools/make-procedure.mjs   (시험 상황이나 질문 문구를 바꾸면 다시 실행)
 // 금액·계산식은 계산 엔진에서 바로 뽑으므로 손으로 옮겨 적은 숫자가 없다.
-// 질문 문구는 src/app.js의 PICK_Q·KEY_Q·questionOf와 같아야 한다(바꾸면 여기도 바꾼다).
+// 질문 문구도 화면과 같은 것(src/forms.js의 questionOf)을 쓴다.
 import { readFileSync, writeFileSync } from "node:fs";
 import { SCENARIOS, toItem } from "../tests/scenarios.mjs";
-import { CATEGORIES, CAT } from "../src/forms.js";
+import { CATEGORIES, CAT, AUTO_TEXT, isPick, questionOf } from "../src/forms.js";
 import { calcCase, calcItem } from "../src/engine.js";
 
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url), "utf8"));
 const ctx = { rules: load("rules.json"), householdGoods: load("householdGoods.json") };
 const LOSS = load("lossRate.json");
-const RATIO = load("facilityRatio.json");
 const fmt = (n) => Number(n).toLocaleString("ko-KR");
-
-// ── 화면 질문 문구 (src/app.js와 같게) ──
-const AUTO_TEXT = new Set(["use", "struct", "kind", "industry"]);
-const PICK_Q = {
-  building: "어떤 건물인가요?", caseBuilding: "건물 신축단가를 가져올까요?", facilityUnit: "어떤 설비인가요?", structureUnit: "어떤 구축물인가요?",
-  business: "어떤 업종인가요?", furnitureUnit: "어떤 업종의 집기인가요?", "price:machinery": "어떤 기계인가요?", "price:tools": "어떤 공구·기구인가요?",
-  "price:goods": "어떤 물건인가요?", turnover: "재고자산회전율은 얼마인가요?", priceIndex: "물가상승률은 얼마인가요?",
-};
-const KEY_Q = {
-  area: "탄 면적은 얼마인가요?", areaM2: "집 면적은 얼마인가요?", elapsed: "몇 년 썼나요?", life: "내용연수는 몇 년인가요?", remainingLife: "철거까지 몇 년 남았나요?",
-  qty: "몇 개인가요?", persons: "몇 명이 살았나요?", houseType: "어떤 집인가요?", state: "살림살이는 어느 정도인가요?", ratio: "어떤 설비가 있나요?",
-  priceManwon: "㎡당 주택가격은 얼마인가요?", spec: "규격·형식을 적어 주세요", year: "생산연도는 언제인가요?", quotes: "수리비 견적은 얼마인가요?",
-  replacementCost: "새로 사거나 설치하면 얼마인가요?", units: "피해 단위는 얼마인가요?", damagedUnits: "피해 단위는 얼마인가요?", totalUnits: "전체 단위는 얼마인가요?",
-};
-const pickerMainKey = (p) => (p.startsWith("price:") ? "price" : p === "businessLife" ? "life" : p === "turnover" ? "turnover" : p === "priceIndex" ? "priceIndexPct" : "unitPrice");
-const josa = (w, a, b) => { const ch = w.replace(/[^가-힣]+$/, "").slice(-1); return ch && (ch.charCodeAt(0) - 0xac00) % 28 ? a : b; };
-const isPick = (f) => f.picker && pickerMainKey(f.picker) === f.k;
-function questionOf(f) {
-  if (f.type === "loss") return "얼마나 탔나요?";
-  if (isPick(f) && PICK_Q[f.picker]) return PICK_Q[f.picker];
-  if (KEY_Q[f.k]) return KEY_Q[f.k];
-  const w = f.label.replace(/\(.*\)$/, "");
-  if (/천원|만원/.test(f.unit ?? "")) return `${w}${josa(w, "은", "는")} 얼마인가요?`;
-  if (f.unit) return `${w}${josa(w, "은", "는")} 몇 ${f.unit}인가요?`;
-  return `${w}${josa(w, "을", "를")} 입력하세요`;
-}
 
 // 표에서 직접 고를 수도 있는 값(선택 안내)
 const TABLE_HINT = {
@@ -66,7 +39,7 @@ function steps(x, isFirstOfCat, prevMethod) {
       const dup = opts.filter((oo) => oo.value === x.loss).length > 1 ? " (같은 %의 카드가 여럿이면 맨 위 것. 어느 것이든 금액은 같음)" : "";
       rows.push([q, `${b(`${x.loss}%`)} 카드 「${o.desc}」 누르기${dup} → 확인 화면으로 넘어감`]);
     } else if (f.type === "pct") {
-      rows.push([`${f.label}${josa(f.label, "은", "는")} 몇 %인가요?`, x.loss != null ? `${b(x.loss)} 입력 → [다음]` : `${f.def} 그대로 두고 [다음]`]);
+      rows.push([q, x.loss != null ? `${b(x.loss)} 입력 → [다음]` : `${f.def} 그대로 두고 [다음]`]);
     } else if (v?.opt) {
       rows.push([q, `${b(`'${v.opt}'`)} 카드 누르기 → 자동으로 넘어감`]);
     } else if (f.type === "quotes") {
@@ -132,7 +105,7 @@ for (const s of SCENARIOS) {
   P(`### 1 / ${totalSteps} 기본정보 — "언제, 어디서 난 화재인가요?"`, "",
     `- 대상명에 \`시험 ${s.no}. ${s.title.replace(/ \(.*\)$/, "")}\` 입력. 나머지 칸은 비워 둡니다.`,
     "- [다음: 피해대상]", "",
-    `### 2 / ${totalSteps} 피해대상 — "무엇이 탔나요?"`, "",
+    `### 2 / ${totalSteps} 피해대상 — "무엇이 피해를 입었나요?"`, "",
     `- ${cats.map((id) => `**${CAT[id].icon} ${CAT[id].name}**`).join(", ")} 칸을 눌러 고릅니다(노랗게 표시됨). 다른 칸은 고르지 않습니다.`,
     `- [다음: ${CAT[cats[0]].name}]`, "");
   cats.forEach((id, ci) => {

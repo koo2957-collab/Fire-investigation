@@ -1,7 +1,7 @@
 // 현장 입력 화면 — 사건 목록 → 사건 → 항목 입력 → 합계
-import { calcItem, calcCase, elapsedYears, renovationElapsed, checkLossRate, residualRate, compositeResidualRate, FINAL_RESIDUAL } from "./engine.js";
-import { CATEGORIES, CAT, methodOf, fieldLabel } from "./forms.js";
-import { buildReport, summaryTSV } from "./report.js";
+import { calcItem, calcCase, elapsedYears, renovationElapsed, checkLossRate, residualRate, compositeResidualRate, FINAL_RESIDUAL, newCostName } from "./engine.js";
+import { CATEGORIES, CAT, methodOf, fieldLabel, AUTO_TEXT, isPick, questionOf, missingField, activeItem } from "./forms.js";
+import { buildReport, summaryTSV, RATIO_KIND, kindOf } from "./report.js";
 import { table, loadCore, flattenFacility, norm } from "./data.js";
 import * as store from "./store.js";
 import { relay, relaySettings, connectRelay, isTransient, failAdvice } from "./api.js";
@@ -9,7 +9,7 @@ import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonTo
 import { VEHICLE_SOURCES, VEHICLE_LINKS, flattenVehicles, searchVehicles, standardPrice, yearOf, priceLooksOff, isTaxPrice, TAX_NOTE } from "./vehicle.js";
 import { markDraft, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, normalRate, unknownYear, usedPrice, goodCondition, specialOrder, planMove, HOME } from "./flow.js";
 import { MODELS, MAKERS, yearsOf, modelsOf } from "./vehicleModels.js";
-import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, unitQueries, matchUnits, houseTypeOf, isMultiHome, wholeHouseArea, splitUnit, titleSummary, registerRows, periodLabel, siteTitle, syncPrefill, isAuto } from "./lookup.js";
+import { buildingCandidates, registerKeys, approvalDate, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, unitQueries, matchUnits, houseTypeOf, isMultiHome, wholeHouseArea, splitUnit, titleSummary, registerRows, periodLabel, siteTitle, syncPrefill, isAuto } from "./lookup.js";
 
 const $app = document.getElementById("app");
 let D; // 시작할 때 읽은 기준표
@@ -35,7 +35,13 @@ function h(tag, attrs, ...kids) {
 const nativeReplace = Element.prototype.replaceChildren;
 Element.prototype.replaceChildren = function (...kids) { return nativeReplace.apply(this, kids.flat(Infinity).filter((k) => k != null && k !== false)); };
 const mount = (...nodes) => { $app.replaceChildren(...nodes); window.scrollTo(0, 0); };
-const go = (hash) => { location.hash = hash; };
+// 저장하고 다른 화면으로 넘어가는 단추: 연달아 눌러도 한 번만 한다. 저장하지 못하면 다시 누를 수 있게 푼다
+const once = (fn) => async (e) => {
+  const b = e.currentTarget;
+  if (b.disabled) return;
+  b.disabled = true;
+  try { await fn(); } catch (err) { b.disabled = false; toast(`저장하지 못했습니다: ${err.message}`); }
+};
 const disclaimer = () => h("p", { class: "disclaimer" },
   "참고용 계산입니다. 공식 산정은 국가화재정보시스템과 매뉴얼 원문으로 확인하세요. 기준: 2026 화재피해액 산정매뉴얼");
 
@@ -51,54 +57,51 @@ const closeX = () => h("a", { class: "x", href: "#/", "aria-label": "닫고 목�
 // ── 계산 ──────────────────────────────────────────────
 const ctx = () => ({ rules: D.rules, householdGoods: D.householdGoods });
 
-// 빈 견적칸은 빼고 계산한다(합계·조사서도 같은 값으로)
-function cleanItem(raw) {
-  if (!Array.isArray(raw.quotes)) return raw;
-  const item = { ...raw, quotes: raw.quotes.filter((q) => q != null) };
-  if (!item.quotes.length) delete item.quotes;
-  return item;
-}
-
-// 항목 하나: 엔진 계산 + 화면 검사(손해율 설명 선택, 조정 사유)
-function tryCalc(raw) {
-  const item = cleanItem(raw);
-  const m = methodOf(item);
-  const lossField = m?.fields.find((f) => f.type === "loss");
+// 항목 하나: 엔진 계산 + 화면 검사(빠진 칸, 손해율 설명 선택, 조정 사유)
+// 되면 { ok, item 계산에 쓴 값, res, warnings, needsFix }, 안 되면 { ok: false, key 고칠 칸, error }
+function tryCalc(c, raw) {
+  const item = activeItem(raw), bad = (key, error) => ({ ok: false, key, error });
+  const miss = missingField(raw);
+  if (miss) return bad(miss.k, miss.text);
+  const lossField = methodOf(item).fields.find((f) => f.type === "loss");
   const extra = [];
   if (lossField) {
-    if (!item.lossOption) return { ok: false, error: "손해율: 피해 상황을 고르세요" };
     const chk = checkLossRate(D.lossRate, lossField.table, item.lossOption, item.lossRate);
-    if (!chk.ok) return { ok: false, error: chk.message };
-    if (chk.adjusted && !item.lossReason?.trim()) extra.push("손해율을 조정했으면 사유를 적어 주세요");
+    if (!chk.ok) return bad("lossRate", chk.message);
+    if (chk.adjusted && !item.lossReason?.trim()) extra.push(chk.option.value == null ? "손해율을 정한 근거를 적어 주세요" : "손해율을 조정했으면 사유를 적어 주세요");
   }
-  if (item.used && item.price !== item.used.price) return { ok: false, error: "중고 시세를 적용한 뒤 값이 바뀌었습니다. '경과연수' 화면에서 [해제]를 누르고 다시 정하세요" };
+  if (item.used && item.price !== item.used.price) return bad("elapsed", "중고 시세를 적용한 뒤 값이 바뀌었습니다. '경과연수' 화면에서 [해제]를 누르고 다시 정하세요");
+  const until = / ~ (\d{4}-\d\d-\d\d)/.exec(item.elapsedNote ?? "")?.[1];
+  const notes = until && c.fireDate && until !== c.fireDate ? [`경과연수를 ${until}까지로 계산했습니다. 화재일(${c.fireDate})에 맞게 다시 계산하세요`] : [];
   try {
     const res = calcItem(item, ctx());
     const idx = item.method === "originalCost" ? D.structure.priceIndex.byYears[Math.floor(item.elapsed)] : null;
     if (item.method === "originalCost" && idx !== item.priceIndexPct) res.warnings.push(idx ? `경과연수 ${Math.floor(item.elapsed)}년의 물가상승률은 ${idx}%입니다(표3-4)` : "표3-4에는 1~30년만 있습니다. 물가상승률의 근거를 메모에 적으세요");
-    if (item.elapsedNote) res.warnings.push(`경과연수: ${item.elapsedNote}`);
     if (item.category === "vehicle" && item.method === "market" && isTaxPrice(item)) res.warnings.push(TAX_NOTE);
-    return { ok: true, res, warnings: [...extra, ...res.warnings], needsFix: extra.length > 0 };
+    if (!res.amount && !res.warnings.length) notes.push("피해액이 0천원입니다. 넣은 값을 확인하세요");
+    return { ok: true, item, res, warnings: [...extra, ...notes, ...res.warnings], needsFix: extra.length + notes.length > 0 };
   } catch (e) {
     const key = /'(\w+)'/.exec(e.message)?.[1];
-    return { ok: false, error: !key ? e.message : /필요합니다/.test(e.message) ? `${fieldLabel(item, key)}을(를) 입력하세요` : e.message.replace(`'${key}'`, fieldLabel(item, key)) };
+    return bad(key, key ? e.message.replace(`'${key}'`, fieldLabel(item, key)) : e.message);
   }
 }
 
+// 합계와 함께, 빠진 항목 수(incomplete)와 확인할 것(checks: 어느 항목의 무엇)을 돌려준다
 function caseResult(c) {
-  const valid = c.items.filter((i) => tryCalc(i).ok).map(cleanItem);
-  const r = calcCase(valid, ctx());
-  return { ...r, incomplete: c.items.length - valid.length };
+  const all = c.items.map((it) => ({ it, t: tryCalc(c, it) })), done = all.filter((x) => x.t.ok);
+  return { ...calcCase(done.map((x) => x.t.item), ctx()), done, incomplete: all.length - done.length,
+    checks: done.flatMap(({ it, t }) => t.warnings.map((w) => ({ it, w }))) };
 }
 
 // ── 사건 목록 ─────────────────────────────────────────
-async function viewList() {
+async function viewList(late) {
   const cases = await store.allCases();
   for (const c of cases) if (dropBlank(c)) await store.putCase(c);
+  if (late()) return;
   mount(
     h("header", { class: "hero" }, h("a", { class: "hero-set", href: "#/settings" }, "⚙ 설정"), h("h1", {}, "🔥 화재피해액 계산기"), h("p", {}, "현장 입력용 · 2026 산정매뉴얼 기준")),
     h("main", { class: "page" },
-      h("button", { class: "btn primary big", onclick: newCase }, "+ 새 사건"),
+      h("button", { class: "btn primary big", onclick: once(newCase) }, "+ 새 사건"),
       backupAlert(cases),
       cases.length === 0 ? h("div", { class: "empty" }, h("p", {}, "저장된 사건이 없습니다."), h("button", { type: "button", class: "linkbtn", onclick: importBackup }, "백업 가져오기")) :
         caseList(cases),
@@ -175,22 +178,22 @@ async function newCase() {
 // 아래 [이전]·[다음]으로 넘기고, 위쪽 단계 표시를 눌러 바로 갈 수도 있다.
 // 입력칸 예시: 항목마다 그 물건에 맞게 [설명, 산출과정 메모]
 const CAT_EX = {
-  building: ["2층 거실·주방, 외벽", "2층 거실 천장·벽 전소, 1층은 그을음만 있어 제외"],
+  building: ["2층 거실·주방, 외벽", "2층 거실 천장·벽 전소, 1층은 그을음만 있어 따로 산정"],
   facility: ["2층 전기·소방설비, 보일러", "화재 층의 전기·소방설비만 피해, 승강기는 이상 없음"],
-  structure: ["북쪽 블록 담장, 마당 아스팔트 포장", "담장 전체 20m 중 불에 탄 8m만 산정"],
+  structure: ["뒷마당 옹벽, 정화조", "옹벽 전체 20㎡ 중 갈라진 8㎡만 산정"],
   businessFacility: ["1층 음식점 내부 인테리어", "주방 쪽 절반만 소실, 홀은 그을음 피해"],
   machinery: ["사출성형기 2호기, 컴프레서", "제조명판으로 모델·제조연도 확인"],
   tools: ["전동드릴, 용접기", "작업대 위 공구만 소실, 공구함 안은 피해 없음"],
   furniture: ["사무실 책상·의자, 복합기", "관계자 진술과 비품대장으로 수량 확인"],
   householdGoods: ["거실·안방 살림살이", "거실·주방 가재 전소, 작은방은 그을음 피해"],
   vehicle: ["지하 1층 주차 차량, 차량번호", "엔진룸에서 불이 나 실내까지 전소"],
-  otherTransport: ["소형 어선, 지게차", "등록증으로 건조연도·톤수 확인"],
+  otherTransport: ["소형 어선, 지게차", "등록증으로 제작연도·톤수 확인"],
   inventory: ["창고 의류 완제품, 원단", "재고대장과 남은 물건을 대조해 수량 확인"],
   artwork: ["거실 벽 유화 1점, 도자기", "감정서 사본 확보, 액자 포함"],
   valuables: ["금반지, 진주 목걸이", "구입 영수증과 보증서로 확인"],
-  animalPlant: ["한우 3마리, 화분", "폐사 3마리 확인, 치료 중 1마리는 따로 입력"],
+  animalPlant: ["한우 3마리, 조경수", "폐사 3마리 확인, 치료 중 1마리는 따로 입력"],
   forest: ["뒷산 소나무 약 30그루", "산주 진술과 현장 확인으로 피해 면적 산정"],
-  other: ["간판, 현수막", "분류표에 없어 기타로 입력"],
+  other: ["공사장 비계, 현수막", "다른 분류에 없어 기타로 입력"],
 };
 const whatEx = (it) => `예: ${it.category === "householdGoods" && it.method === "individual" ? "양문형 냉장고, 65인치 TV" : CAT_EX[it.category][0]}`;
 const noteEx = (it) => `예: ${CAT_EX[it.category][1]}`;
@@ -199,28 +202,29 @@ const SHOP_EX = { machinery: "공기압축기 5마력", tools: "충전 임팩트
 const TABLE_EX = { machinery: "사출성형기, CNC 선반", tools: "망치, 래칫렌치", furniture: "책상 입식, 레이저복합기", goods: "양문형냉장고 801, 에어컨 벽걸이" };
 const exOf = (map, it, tb) => map[it.category] ?? map[tb] ?? map.goods;
 const CAT_HELP = {
-  building: "불에 타거나 그을린 건물 부분 (벽·바닥·천장·지붕 등)",
-  facility: "건물에 딸린 전기·소방·냉난방·급배수·승강기 설비",
-  structure: "담장·굴뚝·옹벽·포장 등 건물 밖 구조물",
+  building: "불에 타거나 그을리고 물에 젖은 건물 부분 (칸막이·담·대문·간판·차양 포함)",
+  facility: "건물에 딸린 전기·소방·냉난방·급배수·승강기 설비 (전등·전열은 건물에 포함)",
+  structure: "저장조·옹벽·석축·도로·철도·철탑·정원 등 건물 밖 구조물 (담은 건물)",
   businessFacility: "가게·사무실 내부 인테리어 등 영업용 시설 (일반주택 제외)",
-  machinery: "공장 기계·생산설비",
-  tools: "작업용 공구·측정기구",
-  furniture: "사무실·가게의 책상·의자·가전 등 집기",
-  householdGoods: "가정집의 가구·가전·옷 등 살림살이",
+  machinery: "공장 기계·생산설비 (병원·세탁소 등 가게에서 쓰는 기계는 집기비품)",
+  tools: "작업용 공구·측정기구 (연구소·영업소의 실험·측정기구는 집기비품)",
+  furniture: "사무실·가게의 책상·의자·가전, 의료·세탁 기계 등 집기",
+  householdGoods: "가정집의 가구·가전·옷 등 살림살이 (영업용은 집기비품)",
   vehicle: "자동차·오토바이",
-  otherTransport: "선박 등 자동차가 아닌 운반구",
+  otherTransport: "선박·지게차 등 자동차가 아닌 운반구, 시세를 알 수 없는 자동차",
   inventory: "판매용 상품·원재료 등 재고",
-  artwork: "그림·조각 등 예술품",
+  artwork: "그림·조각·골동품 등 (대량 생산품은 재고자산)",
   valuables: "귀금속·보석 등 귀중품",
-  animalPlant: "가축·반려동물·화초 등",
-  forest: "산불 등으로 탄 나무",
-  other: "위 분류에 없는 물건",
+  animalPlant: "가축·반려동물·관상수·조경수 (화분은 집기비품·가재도구, 정원은 구축물)",
+  forest: "산불 등으로 탄 나무. 산정하기 어려우면 면적 등 피해 규모만 적습니다",
+  other: "다른 분류에 없는 물건",
 };
 
 const caseCats = (c) => CATEGORIES.filter((cat) => (c.cats ?? []).includes(cat.id) || c.items.some((i) => i.category === cat.id));
 const stepHash = (c, key) => `#/case/${c.id}/s/${key}`;
 const itemHash = (c, it, page) => `#/case/${c.id}/item/${it.id}${page ? "/" + page : ""}`;
 const itemName = (it) => it.label || it.use || it.industry || it.kind || methodOf(it)?.name;
+const warnList = (list) => list.map((w) => h("p", { class: "warn" }, "⚠ ", w));
 
 function caseSteps(c) {
   return [
@@ -253,7 +257,7 @@ function viewCaseStep(c, key) {
     r.incomplete ? h("small", { class: "warn" }, `입력 중 ${r.incomplete}건 제외`) : null);
   const cat = CAT[key];
   const head = key === "info" ? stepHead(i + 1, steps.length, "언제, 어디서 난 화재인가요?", "주소를 한 번 조회해 두면 건물·가재도구를 입력할 때 자동으로 채워집니다.")
-    : key === "pick" ? stepHead(i + 1, steps.length, "무엇이 탔나요?", "해당하는 것을 모두 고르세요. 고른 것을 하나씩 차례로 묻습니다.")
+    : key === "pick" ? stepHead(i + 1, steps.length, "무엇이 피해를 입었나요?", "해당하는 것을 모두 고르세요. 고른 것을 하나씩 차례로 묻습니다.")
     : key === "done" ? stepHead(i + 1, steps.length, "산정 결과입니다", "합계를 확인하고 조사서를 출력하세요.")
     : stepHead(i + 1, steps.length, h("span", {}, `${cat.icon} ${cat.name} `, h("span", { class: `tag ${cat.group === "부동산" ? "re" : "mv"}` }, cat.group)), CAT_HELP[cat.id]);
   const body = key === "info" ? infoStep(c) : key === "pick" ? pickStep(c) : key === "done" ? doneStep(c, r) : catStep(c, cat);
@@ -264,7 +268,7 @@ function viewCaseStep(c, key) {
     h("main", { class: "page with-nav" }, head, body, disclaimer()),
     stepNav({
       // 아직 입력한 것이 없는 대상이면 빈 목록 대신 바로 첫 질문으로
-      next: nxt && CAT[nxt.key] && !c.items.some((x) => x.category === nxt.key) ? () => addItem(c, nxt.key) : nxt ? stepHash(c, nxt.key) : `#/case/${c.id}/report`,
+      next: nxt && CAT[nxt.key] && !c.items.some((x) => x.category === nxt.key) ? once(() => addItem(c, nxt.key)) : nxt ? stepHash(c, nxt.key) : `#/case/${c.id}/report`,
       nextLabel: nxt ? `다음: ${nxt.label}` : "📄 조사서 보기",
       info,
     }));
@@ -298,7 +302,8 @@ async function resetItems(c) {
   c.items = []; c.cats = [];
   await store.putCase(c);
   if (old.size) await store.deletePhotos((ph) => old.has(ph.itemId), c.id);
-  go(stepHash(c, "pick"));
+  const to = stepHash(c, "pick");
+  if (location.hash === to) viewCaseStep(c, "pick"); else go(to);
   toast("계산을 초기화했습니다");
 }
 async function undoReset(c) {
@@ -327,16 +332,36 @@ function pickStep(c) {
     ...[["부동산", "부동산 — 건물·설비"], ["동산", "동산 — 물건"]].map(([g, title]) =>
       h("section", { class: "group" }, h("h3", { class: "glabel" }, title), h("div", { class: "catgrid" }, CATEGORIES.filter((x) => x.group === g).map(tile)))),
     sel.size ? null : h("p", { class: "hint center" }, "하나 이상 고르세요. 나중에 이 단계로 돌아와 더 고를 수 있습니다."),
+    sel.has("facility") && !sel.has("building") ? h("p", { class: "warn" }, `⚠ ${NEED_BUILDING}`) : null,
     resetBtn(c),
   ];
 }
 
+// 제4장 서식 [2]: 부대설비는 건물에 딸린 설비라 건물 피해가 먼저 있어야 한다
+const NEED_BUILDING = "부대설비는 건물 피해와 함께 넣어야 합니다. 국가화재정보시스템에도 건물 피해가 없으면 입력할 수 없습니다.";
+
 function itemRow(c, it) {
-  const t = tryCalc(it);
+  const t = tryCalc(c, it);
   return h("li", {}, h("a", { href: itemHash(c, it, "check"), class: "row" },
     h("div", { class: "grow" }, h("strong", {}, itemName(it), it.photoIds?.length ? h("span", { class: "pcount" }, `📷 ${it.photoIds.length}`) : null), h("small", {}, t.ok ? t.res.formula : t.error)),
     h("div", { class: "amt" }, t.ok ? fmt(t.res.amount) : h("span", { class: "badge" }, "입력 필요"),
       t.needsFix ? h("small", { class: "warn" }, "확인") : null)));
+}
+
+// 같은 것 하나 더: 값은 그대로, 사진만 빼고
+async function copyItem(c, it, page) {
+  const cp = { ...structuredClone(it), id: store.newId() };
+  delete cp.photoIds; delete cp.draft;
+  c.items.splice(c.items.indexOf(it) + 1, 0, cp);
+  await store.putCase(c);
+  toast("복제했습니다. 다른 점만 고치세요."); go(itemHash(c, cp, page));
+}
+async function removeItem(c, it) {
+  if (!confirm("이 항목을 삭제할까요?")) return;
+  c.items = c.items.filter((x) => x !== it);
+  await store.putCase(c);
+  await store.deletePhotos((ph) => ph.itemId === it.id, c.id);
+  go(stepHash(c, it.category));
 }
 
 // 같은 대상에 항목 하나 더(집기비품·가재도구처럼 물건이 여럿일 때). 산정방식은 이어 받는다.
@@ -353,15 +378,19 @@ async function addItem(c, catId, method) {
 
 function catStep(c, cat) {
   const items = c.items.filter((i) => i.category === cat.id);
-  const sub = items.reduce((s, it) => { const t = tryCalc(it); return s + (t.ok ? t.res.amount : 0); }, 0);
+  const sub = items.reduce((s, it) => { const t = tryCalc(c, it); return s + (t.ok ? t.res.amount : 0); }, 0);
+  // 제4장: 용도·구조·경과연수·손해율이 다르면 나눠서 산정한다
+  const more = cat.group === "부동산" ? "용도·구조·경과연수·손해율이 다른 부분은 나눠서 하나씩 추가하세요."
+    : items.length && methodOf(items.at(-1)).fields.some((f) => f.k === "qty") ? "다른 물건은 하나씩 추가하고, 같은 물건이 여럿이면 '수량'에 넣으세요."
+    : "따로 계산할 물건이 더 있으면 하나씩 추가하세요.";
   return [
+    cat.id === "facility" && !c.items.some((i) => i.category === "building") ? h("p", { class: "warn" }, `⚠ ${NEED_BUILDING}`) : null,
     items.length ? h("section", { class: "card catsum" },
       h("div", { class: "catsum-head" }, h("span", {}, `${cat.name} ${items.length}건`), h("strong", {}, `${fmt(sub)}천원`)),
       h("ul", { class: "list" }, items.map((it) => itemRow(c, it))))
       : h("div", { class: "empty-cat" }, h("span", { class: "ico" }, cat.icon), h("p", {}, `아직 입력한 ${cat.name} 피해가 없습니다.`)),
-    h("button", { class: `btn big${items.length ? " add" : " primary"}`, onclick: () => addItem(c, cat.id, items.at(-1)?.method) }, items.length ? `＋ ${cat.name} 하나 더 추가` : `＋ ${cat.name} 추가`),
-    items.length ? h("p", { class: "hint center" }, "물건이 여러 개면 하나씩 추가하세요. 같은 물건이 여럿이면 '수량'에 넣거나 확인 화면의 '복제'를 쓰세요.")
-      : h("p", { class: "hint center" }, "피해가 없으면 아래 [다음]을 누르세요."),
+    h("button", { class: `btn big${items.length ? " add" : " primary"}`, onclick: once(() => addItem(c, cat.id, items.at(-1)?.method)) }, items.length ? `＋ ${cat.name} 하나 더 추가` : `＋ ${cat.name} 추가`),
+    h("p", { class: "hint center" }, items.length ? more : "피해가 없으면 아래 [다음]을 누르세요."),
   ];
 }
 
@@ -387,10 +416,11 @@ function doneStep(c, r) {
         row("잔존물제거비 (×10%)", fmt(r.debris)),
         exAmt ? row("└ 제외 대상(예술품·귀중품)", fmt(exAmt), "muted") : null,
         row("부동산 (소계×1.1)", `${fmt(r.realEstateSubtotal)} → ${fmt(r.realEstate)}`),
-        row("동산 (소계×1.1)", `${fmt(r.movableSubtotal)} → ${fmt(r.movable)}`),
+        row(exAmt ? "동산 (예술품·귀중품 빼고 ×1.1)" : "동산 (소계×1.1)", `${fmt(r.movableSubtotal)} → ${fmt(r.movable)}`),
         row("총 피해액", fmt(r.total), "strong")))
       : h("p", { class: "empty" }, "입력한 피해가 없습니다. [피해대상] 단계에서 고르세요."),
-    r.warnings.length ? h("section", { class: "card" }, h("h2", {}, "확인 사항"), r.warnings.map((w) => h("p", { class: "warn" }, "⚠ ", w))) : null,
+    r.checks.length ? h("section", { class: "card" }, h("h2", {}, "확인 사항"), r.checks.map(({ it, w }) =>
+      h("p", { class: "warn" }, "⚠ ", h("a", { href: itemHash(c, it, "check") }, [CAT[it.category].name, it.label].filter(Boolean).join(" · ")), `: ${w}`))) : null,
     groups,
     c.items.length ? h("a", { class: "btn big", href: `#/case/${c.id}/entry` }, "📋 국가화재정보시스템 입력용 요약표") : null,
     photoTotal(c) ? h("a", { class: "btn", href: `#/case/${c.id}/photos` }, `📷 현장사진 모아보기 (${photoTotal(c)}장)`) : null,
@@ -407,48 +437,24 @@ function applyDefaults(it) {
   const m = methodOf(it);
   for (const f of m.fields) if (f.def != null && it[f.k] == null) it[f.k] = f.def;
   const lf = m.fields.find((f) => f.type === "loss");
-  if (it.lossTable && (!lf || lf.table !== it.lossTable)) { delete it.lossOption; delete it.lossRate; delete it.lossReason; }
+  if (it.lossTable && (!lf || lf.table !== it.lossTable || (it.lossOption && !lossOpts(it, lf).some((o) => o.id === it.lossOption)))) { delete it.lossOption; delete it.lossRate; delete it.lossReason; }
   if (lf) it.lossTable = lf.table;
 }
 
 // ── 항목 입력: 한 질문씩 (보험 가입 화면처럼) ─────────
 // 무엇 → 산정방식 → 칸 하나씩 → 확인. 고르는 질문은 누르면 바로 다음 질문으로 넘어간다.
-// 표에서 고르면 채워지는 글자 칸(용도·구조·설비종류·업종)은 따로 묻지 않고 표 질문의 '직접 입력'에 둔다.
-const AUTO_TEXT = new Set(["use", "struct", "kind", "industry"]);
-const PICK_Q = {
-  building: "어떤 건물인가요?", caseBuilding: "건물 신축단가를 가져올까요?", facilityUnit: "어떤 설비인가요?", structureUnit: "어떤 구축물인가요?",
-  business: "어떤 업종인가요?", furnitureUnit: "어떤 업종의 집기인가요?", "price:machinery": "어떤 기계인가요?", "price:tools": "어떤 공구·기구인가요?",
-  "price:goods": "어떤 물건인가요?", turnover: "재고자산회전율은 얼마인가요?", priceIndex: "물가상승률은 얼마인가요?",
-};
-const KEY_Q = {
-  area: "탄 면적은 얼마인가요?", areaM2: "집 면적은 얼마인가요?", elapsed: "몇 년 썼나요?", life: "내용연수는 몇 년인가요?", remainingLife: "철거까지 몇 년 남았나요?",
-  qty: "몇 개인가요?", persons: "몇 명이 살았나요?", houseType: "어떤 집인가요?", state: "살림살이는 어느 정도인가요?", ratio: "어떤 설비가 있나요?",
-  priceManwon: "㎡당 주택가격은 얼마인가요?", spec: "규격·형식을 적어 주세요", year: "생산연도는 언제인가요?", quotes: "수리비 견적은 얼마인가요?",
-  replacementCost: "새로 사거나 설치하면 얼마인가요?", units: "피해 단위는 얼마인가요?", damagedUnits: "피해 단위는 얼마인가요?", totalUnits: "전체 단위는 얼마인가요?",
-};
+// 표에서 고르면 채워지는 글자 칸(용도·구조·설비종류·업종)은 따로 묻지 않고 표 질문의 '직접 입력'에 둔다(묻는 말은 forms.js).
 const SEG_DESC = { state: { 상: "수량이 많고 고가품 위주", 중: "보통", 하: "수량이 적고 저가품 위주" } };
-// 받침이 있으면 a, 없으면 b
-const josa = (w, a, b) => { const ch = w.replace(/[^가-힣]+$/, "").slice(-1); return ch && (ch.charCodeAt(0) - 0xac00) % 28 ? a : b; };
-function questionOf(f) {
-  if (f.type === "loss") return "얼마나 탔나요?";
-  if (f.picker && pickerMainKey(f.picker) === f.k && PICK_Q[f.picker]) return PICK_Q[f.picker];
-  if (f.q) return f.q; // 같은 칸 이름이라도 뜻이 다른 경우(집기비품 수용면적)
-  if (KEY_Q[f.k]) return KEY_Q[f.k];
-  const w = f.label.replace(/\(.*\)$/, "");
-  if (/천원|만원/.test(f.unit ?? "")) return `${w}${josa(w, "은", "는")} 얼마인가요?`;
-  if (f.unit) return `${w}${josa(w, "은", "는")} 몇 ${f.unit}인가요?`;
-  return `${w}${josa(w, "을", "를")} 입력하세요`;
-}
-
 // 차량(시중매매가): 형식·생산연도는 차를 고르면 채워지므로 따로 묻지 않는다
 const CAR_TEXT = new Set(["spec", "year"]);
 const isCar = (it) => it.category === "vehicle" && it.method === "market";
 const carText = (it) => [it.spec, it.year && `${String(it.year).replace(/년식?$/, "")}년식`].filter(Boolean).join(" · ");
-function itemQuestions(it) {
+function itemQuestions(c, it) {
   const cat = CAT[it.category], m = methodOf(it);
   const car = isCar(it);
+  const many = cat.id === "facility" && c.items.filter((x) => x.category === "building").length > 1; // 제4장: 어느 건물 설비인지 구분
   return [
-    { key: "what", label: "무엇", title: cat.id === "vehicle" ? "사진과 설명을 남기세요" : `어떤 ${cat.name} 피해인가요?`, hint: cat.id === "vehicle" ? "비워 두면 다음에 고르는 차 이름이 들어갑니다." : CAT_HELP[cat.id] },
+    { key: "what", label: "무엇", title: cat.id === "vehicle" ? "사진과 설명을 남기세요" : `어떤 ${cat.name} 피해인가요?`, hint: cat.id === "vehicle" ? "비워 두면 다음에 고르는 차 이름이 들어갑니다." : many ? "건물이 여럿이니 어느 건물의 설비인지 함께 적으세요. 예: 101동 전기설비" : CAT_HELP[cat.id] },
     ...(cat.methods.length > 1 ? [{ key: "method", label: "산정방식", title: "어떻게 계산할까요?", hint: "잘 모르겠으면 '추천'을 고르세요." }] : []),
     ...(car ? [{ key: "car", label: "차량·연식", title: "어떤 차인가요?" }] : []),
     ...m.fields.filter((f) => !AUTO_TEXT.has(f.k) && !(car && CAR_TEXT.has(f.k))).map((f) => ({ key: f.k, label: f.label, title: car && f.k === "price" ? "차량 가격을 입력하세요" : questionOf(f), hint: f.type === "loss" ? null : f.hint, field: f })),
@@ -456,6 +462,8 @@ function itemQuestions(it) {
   ];
 }
 
+// 피해단위의 단위는 고른 단가를 따른다. 예: 근거 '… 9천원/㎡' → ㎡
+const unitOf = (it, f) => f.unit ?? (f.k === "units" ? /천원\/([^\s,(]+)/.exec(it.source ?? "")?.[1] : undefined);
 // 확인 화면에 보일 값
 function shownValue(it, f) {
   const v = it[f.k];
@@ -464,7 +472,7 @@ function shownValue(it, f) {
   if (v == null || v === "") return null;
   if (f.source === "facilityRatio") return `${Math.round(v * 100)}%`;
   if (f.source === "houseType") return D.householdGoods.houseType.find((x) => x.id === v)?.name ?? v;
-  return typeof v === "number" ? `${fmt(v)}${f.unit ? " " + f.unit : ""}` : String(v);
+  return typeof v === "number" ? [fmt(v), unitOf(it, f)].filter(Boolean).join(" ") : String(v);
 }
 
 // 위쪽: ‹ 뒤로 · 제목 · 오른쪽 버튼, 그 아래 진행 막대
@@ -480,6 +488,7 @@ const markOn = (el) => el.parentElement.querySelectorAll(".opt").forEach((b) => 
 // 따로 묻지 않는 질문: 이미 아는 값, 드물게 쓰는 칸, 잔가율을 직접 정했을 때의 경과연수·내용연수
 const byRate = (it, k) => it.residualRateOverride != null && (k === "elapsed" || k === "life");
 const skipQ = (c, it, q) => known(c, it, q.key) || !!q.field?.opt || byRate(it, q.key);
+let advancing; // 고른 표시를 잠깐 보여 준 뒤 넘어가는 중
 
 function viewItemStep(c, itemId, qKey) {
   const it = c.items.find((i) => i.id === itemId);
@@ -487,18 +496,19 @@ function viewItemStep(c, itemId, qKey) {
   const cat = CAT[it.category];
   const save = () => store.putCase(c);
   const cur = qKey ?? "what";
-  const all = itemQuestions(it);
+  const all = itemQuestions(c, it);
   const qs = all.filter((q) => q.key === cur || !skipQ(c, it, q));
   const i = Math.max(0, qs.findIndex((q) => q.key === cur));
   const q = qs[i];
   const back = stepHash(c, it.category);
   // 산정방식을 바꾸면 질문 목록이 달라지므로 넘어갈 때 다시 계산한다
-  const nextHash = () => { const now = itemQuestions(it); const k = now.findIndex((x) => x.key === q.key); const n = k < 0 ? null : now.slice(k + 1).find((x) => !skipQ(c, it, x)); return n ? itemHash(c, it, n.key) : back; };
-  const advance = () => setTimeout(() => go(nextHash()), 160);
+  const nextHash = () => { const now = itemQuestions(c, it); const k = now.findIndex((x) => x.key === q.key); const n = k < 0 ? null : now.slice(k + 1).find((x) => !skipQ(c, it, x)); return n ? itemHash(c, it, n.key) : back; };
+  // 연달아 눌러도, 그사이 다른 화면으로 갔어도 한 번만 넘어간다
+  const advance = () => { const from = seq; clearTimeout(advancing); advancing = setTimeout(() => { if (from === seq) go(nextHash()); }, 160); };
 
   const info = h("div", { class: "navinfo" });
   const drawInfo = () => {
-    const t = tryCalc(it);
+    const t = tryCalc(c, it);
     info.replaceChildren(...[h("span", {}, "예상 총 피해액"), h("strong", {}, `${fmt(caseResult(c).total)}천원`),
       h("small", { class: "itemamt" }, t.ok ? `이 항목 ${fmt(t.res.amount)}천원` : "이 항목 계산 전"),
       t.ok && t.warnings.length ? h("small", { class: "warn" }, `⚠ 확인 ${t.warnings.length}`) : null].filter(Boolean));
@@ -552,7 +562,7 @@ function fieldQ(c, it, f, onChange, again, advance) {
   if (f.type === "loss") return lossQ(it, f, onChange, again, advance);
   if (f.type === "select" || f.type === "seg") {
     const opts = f.type === "seg" ? f.options.map((o) => ({ v: o, t: o, d: SEG_DESC[f.k]?.[o] }))
-      : f.source === "facilityRatio" ? D.facilityRatio.levels.map((l) => ({ v: l.ratio, t: `${Math.round(l.ratio * 100)}%`, d: l.desc }))
+      : f.source === "facilityRatio" ? D.facilityRatio.levels.map((l) => ({ v: l.ratio, t: RATIO_KIND[l.ratio], d: `재설비비율 ${Math.round(l.ratio * 100)}%${l.desc ? ` · ${l.desc}` : ""}` }))
       : D.householdGoods.houseType.map((x) => ({ v: x.id, t: x.name }));
     return [
       autoHint(it, f.k),
@@ -562,7 +572,7 @@ function fieldQ(c, it, f, onChange, again, advance) {
       f.source === "facilityRatio" ? h("small", { class: "hint" }, "기본 전기설비(전등·전열)만 있으면 산정하지 않습니다.") : null,
     ];
   }
-  if (f.picker && pickerMainKey(f.picker) === f.k) return pickerQ(c, it, f, onChange, again, advance);
+  if (isPick(f)) return pickerQ(c, it, f, onChange, again, advance);
   const box = h("div", { class: "fields" });
   const rerender = () => box.replaceChildren(...renderFields(c, it, onChange, rerender, new Set([f.k])).filter(Boolean));
   rerender();
@@ -574,7 +584,7 @@ function pickerQ(c, it, f, onChange, again, advance) {
   const choose = (p) => { Object.assign(it, p); if (p.life != null && f.k !== "life") it.pickedLife = p.life; onChange(); advance(); };
   const has = it[f.k] != null;
   const chooser = h("div", { class: "inpick" });
-  const autoKeys = methodOf(it).fields.filter((x) => AUTO_TEXT.has(x.k)).map((x) => x.k);
+  const autoKeys = f.k === "life" ? [] : methodOf(it).fields.filter((x) => AUTO_TEXT.has(x.k)).map((x) => x.k);
   const manual = h("div", { class: "fields" });
   const drawManual = () => manual.replaceChildren(...renderFields(c, it, onChange, drawManual, new Set([f.k, ...autoKeys]), { noPicker: true }).filter(Boolean));
   drawManual();
@@ -592,33 +602,39 @@ function pickerQ(c, it, f, onChange, again, advance) {
   ];
 }
 
+// 이 산정방식에서 고를 수 있는 손해율
+const lossOpts = (it, f) => D.lossRate[f.table].options.filter((o) => !o.methods || o.methods.includes(it.method));
+const lossPct = (o) => (o.value == null ? "직접" : `${o.value}%`);
+// 고른 손해율을 범위 안에서 고치는 칸. 표에 값이 없는 항목(가재도구 비율)은 여기에 직접 넣는다
+function lossAdjust(it, sel, onChange) {
+  const own = sel.value == null;
+  return [
+    field(own ? "손해율" : "조정 손해율", h("div", { class: "inrow" }, h("input", { type: "number", min: sel.min, max: sel.max, step: 1, value: it.lossRate ?? "",
+      oninput: (e) => { it.lossRate = numOf(e.target.value); onChange(); } }), h("span", { class: "unit" }, "%"))),
+    field(own ? "정한 근거" : "조정 사유", h("input", { value: it.lossReason ?? "", placeholder: own ? "예: 전체 40점 중 12점" : "기본값과 다르면 필수", oninput: (e) => { it.lossReason = e.target.value; onChange(); } })),
+  ];
+}
 function lossQ(it, f, onChange, again, advance) {
-  const t = D.lossRate[f.table];
-  const sel = t.options.find((o) => o.id === it.lossOption);
+  const t = D.lossRate[f.table], opts = lossOpts(it, f);
+  const sel = opts.find((o) => o.id === it.lossOption);
   return [
     h("p", { class: "hint" }, `${t.table} — 피해 상황에 가장 가까운 것을 고르세요.`),
-    h("div", { class: "opts" }, t.options.map((o) => h("button", { type: "button", class: `opt lossopt${o.id === it.lossOption ? " on" : ""}`, onclick: (e) => {
-      it.lossOption = o.id; it.lossRate = o.value; delete it.lossReason; // 누르면 그 상황의 기본 손해율로(조정은 이 화면 아래에서)
-      onChange(); markOn(e.currentTarget); advance();
-    } }, h("span", { class: "pct" }, o.min === o.max ? `${o.value}%` : `${o.value}%`, o.min === o.max ? null : h("small", {}, `${o.min}~${o.max}`)), h("span", {}, o.desc), o.note ? h("small", {}, o.note) : null))),
+    h("div", { class: "opts" }, opts.map((o) => h("button", { type: "button", class: `opt lossopt${o.id === it.lossOption ? " on" : ""}`, onclick: (e) => {
+      it.lossOption = o.id; it.lossRate = o.value ?? undefined; delete it.lossReason; // 누르면 그 상황의 기본 손해율로(조정은 이 화면 아래에서)
+      onChange();
+      if (o.value == null) { again(); const i = document.querySelector(".adjust1 input"); i.focus(); return i.scrollIntoView({ block: "center" }); } // 직접 넣는 항목은 이 화면에 머문다
+      markOn(e.currentTarget); advance();
+    } }, h("span", { class: "pct" }, lossPct(o), o.min === o.max ? null : h("small", {}, `${o.min}~${o.max}`)), h("span", {}, o.desc), o.note ? h("small", {}, o.note) : null))),
     sel && sel.min !== sel.max ? h("section", { class: "card adjust1" },
-      h("small", { class: "hint" }, `고른 손해율은 ${sel.min}~${sel.max}% 사이에서 조정할 수 있습니다. 기본값과 다르면 사유를 적으세요.`),
-      field("조정 손해율", h("div", { class: "inrow" }, h("input", { type: "number", min: sel.min, max: sel.max, step: 1, value: it.lossRate,
-        oninput: (e) => { it.lossRate = numOf(e.target.value); onChange(); } }), h("span", { class: "unit" }, "%"))),
-      field("조정 사유", h("input", { value: it.lossReason ?? "", placeholder: "기본값과 다르면 필수", oninput: (e) => { it.lossReason = e.target.value; onChange(); } }))) : null,
+      h("small", { class: "hint" }, sel.value == null ? "가재도구 전체에서 몇 %인지 넣고, 그렇게 정한 근거를 적으세요." : `고른 손해율은 ${sel.min}~${sel.max}% 사이에서 조정할 수 있습니다. 기본값과 다르면 사유를 적으세요.`),
+      lossAdjust(it, sel, onChange)) : null,
   ];
 }
 
 function checkPage(c, it, qs) {
-  const all0 = qs.filter((q) => q.field);
-  const t = tryCalc(it);
+  const t = tryCalc(c, it), full = activeItem(it);
   const m = methodOf(it);
-  // 채울 질문: 오류가 난 칸 → 그 질문, 표에서 채우는 글자 칸이면 표 질문
-  const errField = t.ok ? null : m.fields.find((f) => t.error.includes(f.label));
-  const fixKey = t.ok ? null : /^손해율/.test(t.error) ? "lossRate"
-    : errField ? (AUTO_TEXT.has(errField.k) ? m.fields.find((f) => f.picker)?.k : errField.k)
-    : qs.find((q) => q.field && q.field.type !== "text" && !q.field.opt && shownValue(it, q.field) == null)?.key;
-  const fix = fixKey ? qs.find((q) => q.key === fixKey) : null;
+  const fix = t.ok ? null : qs.find((q) => q.key === t.key);
   const row = (key, label, value, miss) => h("li", {}, h("a", { class: "row sumrow", href: itemHash(c, it, key) },
     h("div", { class: "grow" }, h("small", {}, label), h("strong", { class: miss ? "miss" : null }, value)), h("span", { class: "edit" }, "수정")));
   const summary = h("ul", { class: "list" },
@@ -627,34 +643,28 @@ function checkPage(c, it, qs) {
     isCar(it) ? row("car", "차량·연식", carText(it) || "미입력", !carText(it)) : null,
     qs.filter((q) => q.field).map((q) => {
       if (byRate(it, q.key)) return q.key === "elapsed" ? row("elapsed", "잔가율(직접 정함)", `${it.residualRateOverride}% — ${it.overrideReason ?? ""}`) : null;
-      const v = shownValue(it, q.field);
+      const v = shownValue(full, q.field);
       if (q.field.opt) return row(q.key, q.field.label, v ?? "없음");
-      const src = q.field.picker && pickerMainKey(q.field.picker) === q.field.k ? [it.use, it.struct, it.kind, it.industry].filter(Boolean).join(" · ") : "";
-      return row(q.key, q.field.label + (isAuto(it, q.key) ? " · 🏢 주소 조회값" : known(c, it, q.key) ? it.category === "facility" && it.pickedLife ? " · 📖 단가와 함께 가져옴" : " · 📖 표에서 가져옴" : ""), v == null ? (q.field.type === "text" ? "(비움)" : "미입력") : src ? `${v} (${src})` : v, v == null && q.field.type !== "text");
+      const free = q.field.type === "text" || q.field.blank;
+      const src = isPick(q.field) && q.key !== "life" ? [it.use, it.struct, it.kind, it.industry].filter(Boolean).join(" · ") : "";
+      return row(q.key, q.field.label + (isAuto(it, q.key) ? " · 🏢 주소 조회값" : known(c, it, q.key) ? it.category === "facility" && it.pickedLife ? " · 📖 단가와 함께 가져옴" : " · 📖 표에서 가져옴" : ""), v == null ? (free ? "(비움)" : "미입력") : src ? `${v} (${src})` : v, v == null && !free);
     }));
   return [
     t.ok
       ? h("section", { class: "card rescard" }, h("small", {}, "이 항목 피해액"), h("div", { class: "big-amt" }, fmt(t.res.amount), h("span", {}, "천원")),
-          h("p", { class: "formula" }, t.res.formula), t.warnings.map((w) => h("p", { class: "warn" }, "⚠ ", w)))
+          h("p", { class: "formula" }, t.res.formula), warnList(t.warnings),
+          kindOf(it) === "간이평가" ? h("p", { class: "hint" }, "간이평가는 실제 피해액과 차이가 크면 쓸 수 없습니다. '산정방식'을 바꿔 비교해 보세요.") : null) // 제2장 제6절 1
       : h("section", { class: "card rescard bad" }, h("p", { class: "need" }, t.error),
           fix ? h("a", { class: "btn primary", href: itemHash(c, it, fix.key) }, `'${fix.label}' 채우러 가기 ›`) : null),
-    all0.some((q) => known(c, it, q.key)) ? h("p", { class: "hint" }, "🏢·📖 표시는 묻지 않고 채운 값입니다. 다르면 눌러서 고치세요.") : null,
+    qs.some((q) => q.field && known(c, it, q.key)) ? h("p", { class: "hint" }, "🏢·📖 표시는 묻지 않고 채운 값입니다. 다르면 눌러서 고치세요.") : null,
     summary,
     photoStrip(c, it, () => store.putCase(c)),
     field("산출과정 메모", h("textarea", { rows: 3, value: it.note ?? "", placeholder: noteEx(it), oninput: (e) => { it.note = e.target.value; store.putCase(c); } }),
       h("small", { class: "hint" }, "조사서의 산출과정에 그대로 들어갑니다. 단가·잔가율·손해율 근거는 자동으로 적힙니다.")),
-    h("button", { class: "btn big add", onclick: () => addItem(c, it.category, it.method) }, `＋ ${CAT[it.category].name} 하나 더 추가`),
+    h("button", { class: "btn big add", onclick: once(() => addItem(c, it.category, it.method)) }, `＋ ${CAT[it.category].name} 하나 더 추가`),
     h("div", { class: "actions two" },
-      h("button", { class: "btn", onclick: async () => {
-        const cp = structuredClone(it); cp.id = store.newId(); delete cp.photoIds; delete cp.draft;
-        c.items.splice(c.items.indexOf(it) + 1, 0, cp); await store.putCase(c);
-        toast("복제했습니다. 다른 점만 고치세요."); go(itemHash(c, cp, "what"));
-      } }, "복제 (같은 것 하나 더)"),
-      h("button", { class: "btn danger", onclick: async () => {
-        if (!confirm("이 항목을 삭제할까요?")) return;
-        c.items.splice(c.items.indexOf(it), 1); await store.putCase(c);
-        await store.deletePhotos((ph) => ph.itemId === it.id, c.id); go(stepHash(c, it.category));
-      } }, "삭제")),
+      h("button", { class: "btn", onclick: once(() => copyItem(c, it, "what")) }, "복제 (같은 것 하나 더)"),
+      h("button", { class: "btn danger", onclick: () => removeItem(c, it) }, "삭제")),
   ];
 }
 
@@ -668,12 +678,11 @@ function viewItemAll(c, itemId) {
   const resultBox = h("section", { class: "result" });
 
   const refresh = () => {
-    const t = tryCalc(it);
+    const t = tryCalc(c, it);
     resultBox.replaceChildren(
       t.ok
         ? h("div", {}, h("div", { class: "big-amt" }, `${fmt(t.res.amount)}`, h("span", {}, "천원")),
-            h("p", { class: "formula" }, t.res.formula),
-            t.warnings.map((w) => h("p", { class: "warn" }, "⚠ ", w)))
+            h("p", { class: "formula" }, t.res.formula), warnList(t.warnings))
         : h("p", { class: "need" }, t.error));
   };
   const onChange = () => { save(); refresh(); };
@@ -697,15 +706,15 @@ function viewItemAll(c, itemId) {
       field("산출과정 메모", h("textarea", { rows: 3, value: it.note ?? "", placeholder: noteEx(it), oninput: (e) => { it.note = e.target.value; save(); } }),
         h("small", { class: "hint" }, "조사서의 산출과정에 그대로 들어갑니다. 단가·잔가율·손해율 근거는 자동으로 적힙니다.")),
       h("div", { class: "actions" },
-        h("button", { class: "btn", onclick: async () => { const cp = structuredClone(it); cp.id = store.newId(); delete cp.photoIds; delete cp.draft; c.items.splice(c.items.indexOf(it) + 1, 0, cp); await save(); go(itemHash(c, cp, "all")); } }, "복제"),
-        h("button", { class: "btn danger", onclick: async () => { if (confirm("이 항목을 삭제할까요?")) { c.items.splice(c.items.indexOf(it), 1); await save(); await store.deletePhotos((ph) => ph.itemId === it.id, c.id); go(stepHash(c, it.category)); } } }, "삭제"),
+        h("button", { class: "btn", onclick: once(() => copyItem(c, it, "all")) }, "복제"),
+        h("button", { class: "btn danger", onclick: () => removeItem(c, it) }, "삭제"),
         h("button", { class: "btn primary", onclick: () => go(stepHash(c, it.category)) }, "완료")),
       disclaimer()),
     resultBox);
   rerender();
 }
 
-const numOf = (v, int) => { if (v === "" || v == null) return undefined; const n = int ? parseInt(v, 10) : parseFloat(String(v).replace(/,/g, "")); return Number.isNaN(n) ? undefined : n; };
+const numOf = (v, int) => { const s = String(v ?? "").normalize("NFKC").replace(/,/g, ""), n = int ? parseInt(s, 10) : parseFloat(s); return Number.isNaN(n) ? undefined : n; };
 
 function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}) {
   const m = methodOf(it);
@@ -719,10 +728,10 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
     if (f.type === "text")
       return field(f.label, h("input", { value: it[f.k] ?? "", oninput: (e) => { it[f.k] = e.target.value || undefined; onChange(); } }),
         f.hint ? h("small", { class: "hint" }, f.hint) : null);
-    if (f.type === "quotes") return quotesField(it, f, onChange, rerender);
+    if (f.type === "quotes") return quotesField(it, f, onChange, rerender, !only);
     if (f.type === "select") {
       const opts = f.source === "facilityRatio"
-        ? D.facilityRatio.levels.map((l) => ({ v: l.ratio, t: `${Math.round(l.ratio * 100)}% — ${l.desc}` }))
+        ? D.facilityRatio.levels.map((l) => ({ v: l.ratio, t: `${Math.round(l.ratio * 100)}% — ${RATIO_KIND[l.ratio]}` }))
         : D.householdGoods.houseType.map((x) => ({ v: x.id, t: x.name }));
       const sel = h("select", { onchange: (e) => { const o = opts[e.target.selectedIndex - 1]; it[f.k] = o?.v; onChange(); } },
         h("option", { value: "" }, "선택하세요"), opts.map((o) => h("option", { selected: it[f.k] === o.v }, o.t)));
@@ -733,10 +742,10 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
         h("button", { type: "button", class: it[f.k] === o ? "on" : "", onclick: () => patch({ [f.k]: o }) }, o))));
     // 숫자·문자 입력
     const isInt = f.type === "int";
-    const hint = autoHint(it, f.k);
+    const hint = autoHint(it, f.k), unit = unitOf(it, f);
     const sk = sourceKey(f), srcText = () => (it[sk] ? `📖 ${it[sk]}` : ""), srcEl = sk ? h("small", { class: "src", hidden: !it[sk] }, srcText()) : null;
     const input = h("input", {
-      type: "text", inputMode: isInt ? "numeric" : "decimal", value: it[f.k] ?? "", placeholder: f.unit ?? "",
+      type: "text", inputMode: isInt ? "numeric" : "decimal", value: it[f.k] ?? "", placeholder: unit ?? "",
       oninput: (e) => { const v = numOf(e.target.value, isInt); if (sk) { editValue(it, f.k, v); srcEl.replaceChildren(srcText()); srcEl.hidden = !it[sk]; } else it[f.k] = v; if (f.k === "elapsed") delete it.elapsedNote; if (hint) hint.hidden = !isAuto(it, f.k); onChange(); },
     });
     const btns = h("div", { class: "fbtns" },
@@ -759,13 +768,14 @@ function renderFields(c, it, onChange, rerender, only, { noPicker = false } = {}
       input.addEventListener("input", draw); draw();
       return field(f.label, h("div", { class: "inrow" }, input, h("span", { class: "unit" }, f.unit)), [f.hint && !only ? h("small", { class: "hint" }, f.hint) : null, under]);
     }
-    return field(f.label, h("div", { class: "inrow" }, input, f.unit ? h("span", { class: "unit" }, f.unit) : null),
+    return field(f.label, h("div", { class: "inrow" }, input, unit ? h("span", { class: "unit" }, unit) : null),
       [hint, f.hint && !only ? h("small", { class: "hint" }, f.hint) : null, srcEl, btns,
-        isPriceField(it, f) ? priceSourceBox(it, onChange, rerender) : null]);
+        isPriceField(f) ? priceSourceBox(it, onChange, rerender) : null]);
   })];
 }
 // 주소 조회로 채운 칸 표시 — 고치면 사라진다
-const autoHint = (it, k) => (isAuto(it, k) ? h("small", { class: "src auto" }, `🏢 주소 조회로 채운 값 — ${it.auto[k].why}. 다르면 고치세요.`) : null);
+const autoHint = (it, k) => (isAuto(it, k) ? h("small", { class: "src auto" }, `🏢 주소 조회로 채운 값 — ${it.auto[k].why}. 다르면 고치세요.`)
+  : k === "elapsed" && it.elapsedNote ? h("small", { class: "src" }, `📅 ${it.elapsedNote}`) : null);
 // 집 면적 칸 아래: 조회한 건물에 맞는 방법 하나만 보인다
 function areaHelp(c, it) {
   const t = siteTitle(c.site);
@@ -774,7 +784,7 @@ function areaHelp(c, it) {
   return h("button", { type: "button", class: `btn${it.areaM2 == null && isMultiHome(t) ? " primary" : " small"}`, onclick: () => unitSheet(c, it) }, "🏢 동·호로 면적 찾기");
 }
 // 재구입비 칸(근거 종류·조회일을 적는 칸)
-const isPriceField = (it, f) => /재구입/.test(f.label) && (f.k === "price" || (f.k === "replacementCost" && it.method === "repair"));
+const isPriceField = (f) => f.k === "replacementCost" || (f.k === "price" && /재구입/.test(f.label));
 
 // 자동차 금액 칸 아래: 보험개발원에서 조회해 넣으라는 안내와 바로가기. 단계별 화면이면(steps) 차 고르기는 앞 질문에 있다
 function vehicleBox(c, it, patch, steps) {
@@ -869,49 +879,45 @@ function carPicker(c, it, onPick) {
 // 재구입비·시세 근거 종류·조회일 — 조사서에 적힌다
 function priceSourceBox(it, onChange, rerender) {
   return h("div", { class: "psrc" },
-    h("small", { class: "hint" }, it.category === "vehicle" ? "어디서 확인한 시세인가요?" : "재구입비 근거"),
+    h("small", { class: "hint" }, it.category === "vehicle" ? "어디서 확인한 시세인가요?" : `${newCostName(it.category)} 근거`),
     h("div", { class: "seg wrap" }, (it.category === "vehicle" ? VEHICLE_SOURCES : PRICE_SOURCES).map((t) => h("button", { type: "button", class: it.priceSourceType === t ? "on" : "",
       onclick: () => { it.priceSourceType = it.priceSourceType === t ? undefined : t; if (it.priceSourceType && !it.priceDate) it.priceDate = today(); onChange(); rerender(); } }, t))),
     it.priceSourceType ? h("label", { class: "inrow" }, h("small", { class: "hint" }, "조회일"),
       h("input", { type: "date", value: it.priceDate ?? "", onchange: (e) => { it.priceDate = e.target.value || undefined; onChange(); } })) : null);
 }
 // 표에서 고르는 칸의 근거가 적히는 곳
-const sourceKey = (f) => (f.k === "life" ? "lifeSource" : f.picker && (f.k === pickerMainKey(f.picker) || f.k === "replacementCost") ? "source" : null);
-const mainOf = (m, f) => m.fields.find((x) => x.k !== "life" && x.picker === f.picker && x.k === pickerMainKey(f.picker))?.k;
-const pickerMainKey = (p) => (p.startsWith("price:") ? "price" : p === "businessLife" ? "life" : p === "turnover" ? "turnover" : p === "priceIndex" ? "priceIndexPct" : "unitPrice");
+const sourceKey = (f) => (f.k === "life" ? "lifeSource" : isPick(f) || (f.picker && f.k === "replacementCost") ? "source" : null);
+const mainOf = (m, f) => m.fields.find((x) => x.k !== "life" && x.picker === f.picker && isPick(x))?.k;
 
 function lossField(it, f, onChange, rerender) {
-  const opts = D.lossRate[f.table].options;
+  const opts = lossOpts(it, f);
   const sel = opts.find((o) => o.id === it.lossOption);
   return h("fieldset", { class: "loss" },
     h("legend", {}, `손해율 (${D.lossRate[f.table].table})`),
     opts.map((o) => h("button", { type: "button", class: `lossopt ${o.id === it.lossOption ? "on" : ""}`, onclick: () => {
-      it.lossOption = o.id; it.lossRate = o.value; delete it.lossReason; onChange(); rerender();
-    } }, h("span", { class: "pct" }, o.min === o.max ? `${o.value}%` : `${o.value}% (${o.min}~${o.max})`), h("span", {}, o.desc), o.note ? h("small", {}, o.note) : null)),
-    sel && sel.min !== sel.max ? h("div", { class: "adjust" },
-      field("조정 손해율", h("div", { class: "inrow" }, h("input", { type: "number", min: sel.min, max: sel.max, step: 1, value: it.lossRate,
-        oninput: (e) => { it.lossRate = numOf(e.target.value); onChange(); } }), h("span", { class: "unit" }, "%"))),
-      field("조정 사유", h("input", { value: it.lossReason ?? "", placeholder: "기본값과 다르면 필수", oninput: (e) => { it.lossReason = e.target.value; onChange(); } }))) : null);
+      it.lossOption = o.id; it.lossRate = o.value ?? undefined; delete it.lossReason; onChange(); rerender();
+    } }, h("span", { class: "pct" }, o.min === o.max ? lossPct(o) : `${lossPct(o)} (${o.min}~${o.max})`), h("span", {}, o.desc), o.note ? h("small", {}, o.note) : null)),
+    sel && sel.min !== sel.max ? h("div", { class: "adjust" }, lossAdjust(it, sel, onChange)) : null);
 }
 
-function quotesField(it, f, onChange, rerender) {
+function quotesField(it, f, onChange, rerender, showHint) {
   if (!Array.isArray(it.quotes)) it.quotes = it.repairCost != null ? [it.repairCost] : [];
   const list = it.quotes.length ? it.quotes : [undefined];
-  const avg = it.quotes.filter((q) => q != null);
+  const avg = h("small", { class: "hint" });
+  const draw = () => { const q = it.quotes.filter((x) => x != null); avg.textContent = [q.length ? `평균 ${fmt(q.reduce((s, x) => s + x, 0) / q.length)}천원` : null, showHint ? f.hint : null].filter(Boolean).join(" · "); };
+  draw();
   return field(f.label, h("div", { class: "quotes" },
     list.map((q, i) => h("div", { class: "inrow" },
       h("input", { type: "text", inputMode: "decimal", value: q ?? "", placeholder: `견적 ${i + 1}`, oninput: (e) => {
-        it.quotes[i] = numOf(e.target.value); onChange();
+        it.quotes[i] = numOf(e.target.value); draw(); onChange();
       } }), h("span", { class: "unit" }, "천원"))),
     h("button", { type: "button", class: "btn small", onclick: () => { it.quotes.push(undefined); rerender(); } }, "+ 견적 추가")),
-    h("small", { class: "hint" }, avg.length ? `평균 ${fmt(avg.reduce((s, x) => s + x, 0) / avg.length)}천원 · ${f.hint}` : f.hint));
+    avg);
 }
 
 // ── 화재피해 조사서(재산) ──────────────────────────────
 function reportOf(c) {
-  const entries = [];
-  for (const it of c.items) { const t = tryCalc(it); if (t.ok) entries.push({ it: cleanItem(it), r: t.res }); }
-  const sum = caseResult(c);
+  const sum = caseResult(c), entries = sum.done.map(({ t }) => ({ it: t.item, r: t.res }));
   return { entries, sum, rep: buildReport(c, entries, sum, D, { incomplete: sum.incomplete }) };
 }
 const copySummary = async (rep) => toast((await copyText(summaryTSV(rep))) ? "요약표를 복사했습니다 (엑셀·한글 표에 붙여넣기)" : "복사하지 못했습니다");
@@ -932,8 +938,9 @@ function viewEntry(c) {
             line("산정방식", kind),
             methodOf(it).fields.map((f) => { const v = shownValue(it, f); return v == null ? null : line(f.label, v); }),
             it.source ? line("단가 근거", it.source) : null,
+            it.lifeSource ? line("내용연수 근거", it.lifeSource) : null,
             isCar(it) && isTaxPrice(it) ? line("⚠ 확인", `${TAX_NOTE}. ${it.vref.text}`) : null,
-            it.priceSourceType ? line(it.category === "vehicle" ? "시세 근거" : "재구입비 근거", [it.priceSourceType, it.priceDate].filter(Boolean).join(" · ")) : null,
+            it.priceSourceType ? line(it.category === "vehicle" ? "시세 근거" : `${newCostName(it.category)} 근거`, [it.priceSourceType, it.priceDate].filter(Boolean).join(" · ")) : null,
             residual ? line("잔가율", `${residual}%`) : null,
             line("피해액", `${amount}천원`, "strong"))));
       }),
@@ -1151,11 +1158,15 @@ const sheet = (...a) => sheetWin(...a);
 // 큰 창(전체 화면)은 제목 대신 { title, full: true }
 function sheetWin(head, ...content) {
   const { title, full = false } = typeof head === "object" ? head : { title: head };
-  const close = () => wrap.remove();
+  // 휴대폰 뒤로가기·Esc는 앞 화면으로 가지 않고 이 창만 닫는다(지원하는 브라우저)
+  const back = window.CloseWatcher ? new CloseWatcher() : null;
+  const close = () => { wrap.remove(); back?.destroy(); };
+  if (back) back.onclose = close;
   const wrap = h("div", { class: `sheet-wrap${full ? " full" : ""}`, onclick: (e) => { if (e.target === wrap) close(); } },
     h("div", { class: "sheet" },
       h("div", { class: "sheet-head" }, h("strong", {}, title), h("button", { class: "btn small", onclick: close }, "닫기")),
       h("div", { class: "sheet-body" }, content)));
+  wrap.close = close;
   document.body.append(wrap);
   return close;
 }
@@ -1233,7 +1244,7 @@ async function openPicker(id, c, it, patch, { query = "", into = null, all = fal
       placeholder: "설비·용도 검색 (예: P형 아파트, 옥내소화전)", items: list, chips: [...new Set(list.map((x) => x.group))], drill,
       text: (x) => `${x.group} ${x.label}`,
       render: (x) => h("li", { class: "multi" }, h("div", {}, h("strong", {}, x.label), h("small", {}, `${x.group} · ${x.unit}`), x.caution ? h("small", { class: "warn" }, x.caution) : null),
-        h("div", { class: "seg" }, x.choices.map((ch) => h("button", { onclick: () => done({ unitPrice: ch.value, kind: x.label, source: `별표5 ${x.label} ${ch.label} ${fmt(ch.value)}천원/${x.unit}` }) }, `${ch.label} ${fmt(ch.value)}`)))),
+        h("div", { class: "seg" }, x.choices.map((ch) => h("button", { onclick: () => done({ unitPrice: ch.value, kind: x.label, source: `별표5 ${x.label} ${ch.label} ${fmt(ch.value)}${/^천원/.test(x.unit) ? x.unit : `천원(${x.unit})`}` }) }, `${ch.label} ${fmt(ch.value)}`)))),
     }), h("p", { class: "hint" }, "단가는 천원 단위. 피해단위는 단가의 단위(㎡·개소·헤드·대 등)에 맞춰 넣습니다."));
   } else if (id === "structureUnit") {
     close = sheet("구축물 표준단가 (표3-3)", h("ul", { class: "list pick" }, D.structure.unitCost.items.map((x) =>
@@ -1242,10 +1253,10 @@ async function openPicker(id, c, it, patch, { query = "", into = null, all = fal
     close = sheet("업종별 영업시설 재시설비 (표3-5)", h("ul", { class: "list pick" }, D.businessFacility.industries.map((x) =>
       h("li", { class: "multi" }, h("div", {}, h("strong", {}, x.name), x.note ? h("small", {}, x.note) : null),
         h("div", { class: "seg" }, ["상", "중", "하"].map((g) => h("button", { onclick: () => done({ unitPrice: x[g], industry: x.name, source: `표3-5 ${x.name} '${g}' ${fmt(x[g])}천원/㎡` }) }, `${g} ${fmt(x[g])}`)))))),
-      h("p", { class: "hint" }, "표에 없는 업종은 유사 업종 적용 (PC방·오락실 → 비디오방, 패스트푸드 → 레스토랑)"));
+      h("p", { class: "hint" }, "표에 없는 업종은 비슷한 업종을 고른 뒤, '업종' 칸 끝에 실제 업종을 ( )로 적으세요."));
   } else if (id === "businessLife") {
     const t = D.usefulLifeBusiness, shop = it.category === "businessFacility";
-    const mine = shop ? t.byIndustry[D.businessFacility.industries.find((x) => x.name === it.industry)?.id] : null;
+    const mine = shop ? t.byIndustry[D.businessFacility.industries.find((x) => it.industry?.startsWith(x.name))?.id] : null; // 뒤에 (실제 업종)을 붙였을 수 있다
     // 영업시설이면 가게 업종(음식·숙박, 도소매)을 먼저 보여 준다
     const front = (x) => (/^(숙박|도소매)/.test(x.group) ? 0 : 1);
     const list = shop ? [...t.industries].sort((a, b) => front(a) - front(b) || (front(a) ? 0 : b.code - a.code)) : t.industries;
@@ -1312,7 +1323,7 @@ function elapsedHelper(c, it, patch) {
     field("개·보수 비율(재건축·설치비 대비)", h("select", { onchange: upd("ratio") },
       h("option", { value: 0.4 }, "50% 미만 → 최초 기준"), h("option", { value: 0.6 }, "50~80% → 평균"), h("option", { value: 0.9 }, "80% 이상 → 개·보수 기준"))));
   const close = sheet("경과연수 계산",
-    field(it.category === "building" || it.category === "facility" ? "사용승인일(불분명하면 실제 사용일)" : "구입·제작·설치일", h("input", { type: "date", onchange: upd("from") })),
+    field(methodOf(it).fields.find((f) => f.k === "elapsed").from, h("input", { type: "date", onchange: upd("from") })),
     field("사고일", h("input", { type: "date", value: st.to, onchange: upd("to") })),
     h("label", { class: "check" }, h("input", { type: "checkbox", onchange: upd("months") }), " 월 단위로 계산(년 단위가 불합리할 때)"),
     h("label", { class: "check" }, h("input", { type: "checkbox", onchange: upd("reno") }), " 개·보수가 있었음"),
@@ -1459,7 +1470,9 @@ function siteCard(c) {
     !t && !s.price && s.error ? null : h("div", { class: "autofill" },
       h("p", {}, "✅ 항목을 추가하면 아래 값이 자동으로 들어갑니다"),
       h("ul", {},
-        li("건물·부대설비", e ? `경과연수 ${e.elapsed}년` : !t && s.error ? "다시 조회하면 채워집니다" : "사용승인일을 알 수 없어 경과연수는 직접 넣어야 합니다"),
+        li("건물·부대설비", e ? `경과연수 ${e.elapsed}년` : !t && s.error ? "다시 조회하면 채워집니다"
+          : !t || !approvalDate(t.useAprDay) ? "사용승인일을 알 수 없어 경과연수는 직접 넣어야 합니다"
+          : c.fireDate ? "화재일이 사용승인일보다 앞섭니다. 위의 화재일을 확인하세요" : "위에 화재일을 넣으면 경과연수가 채워집니다"),
         li("가재도구 집 면적", s.unit ? `${fmt(s.unit.area)}㎡ (${[s.unit.dongNm, s.unit.hoNm].filter(Boolean).join(" ")} 전유면적)` : wholeHouseArea(t) ? `${fmt(wholeHouseArea(t))}㎡ (단독주택 연면적)` : isMultiHome(t) ? "동·호를 넣으면 채워집니다" : "그 집이 쓰는 면적을 직접 넣어야 합니다"),
         li("가재도구 ㎡당 주택가격", s.price ? `${fmt(s.price.priceManwon)}만원 (${s.price.scope} ${s.price.n}건 평균, ${s.price.period})` : s.priceFail ? "다시 조회하면 채워집니다" : `직접 넣어야 합니다${s.priceError ? ` — ${s.priceError}` : ""}`))),
     stale ? h("p", { class: "warn" }, "화재일이 바뀌어 실거래가 기간이 다릅니다. '다시 조회'를 눌러 주세요.") : null,
@@ -1542,7 +1555,7 @@ async function fetchLand(s) {
 // 시가조사표 행을 항목에 넣는 값
 function priceRowPatch(it, r, tb, extra = {}) {
   return {
-    price: r.price, life: r.life, replacementCost: it.method === "repair" ? r.price : it.replacementCost,
+    [it.method === "repair" ? "replacementCost" : "price"]: r.price, life: r.life,
     spec: r.spec || it.spec, source: `${TABLE_TITLE[tb]} ${r.item} ${fmt(r.price)}천원, 내용연수 ${r.life}년`,
     lifeSource: undefined, priceSourceType: "시가조사표", priceDate: today(),
     ...(it.label ? {} : { label: r.name }), ...extra,
@@ -1564,17 +1577,19 @@ function photoStrip(c, it, saved) {
         return h("button", { type: "button", class: "thumb", onclick: () => photoView(c, it, ph) },
           h("img", { src: url, alt: "현장사진", onload: () => URL.revokeObjectURL(url) }));
       }),
-      h("button", { type: "button", class: "btn small", onclick: async () => { if (await addPhoto(c, it)) { saved(); draw(); } } }, "📷 사진 추가"));
+      // 휴대폰은 바로 찍거나, 이미 찍어 둔 사진을 여러 장 고른다
+      ...(matchMedia("(pointer: coarse)").matches ? [["📷 찍기", true], ["🖼️ 사진첩에서 고르기", false]] : [["📷 사진 추가", false]])
+        .map(([t, camera]) => h("button", { type: "button", class: "btn small", onclick: async () => { if (await addPhotos(c, it, camera)) { saved(); draw(); } } }, t)));
   };
   refreshStrip = draw;
   draw();
   return h("div", { class: "field" }, lbl, box, h("small", { class: "hint" }, "사진은 이 기기에만 저장됩니다(백업 파일에 들어가지 않음)."));
 }
 
-function pickFile() {
+function pickFiles(camera) {
   return new Promise((res) => {
-    const inp = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden-file",
-      onchange: () => { res(inp.files[0] ?? null); inp.remove(); }, oncancel: () => { res(null); inp.remove(); } });
+    const inp = h("input", { type: "file", accept: "image/*", ...(camera ? { capture: "environment" } : { multiple: true }), class: "hidden-file",
+      onchange: () => { res([...inp.files]); inp.remove(); }, oncancel: () => { res([]); inp.remove(); } });
     document.body.append(inp);
     inp.click();
   });
@@ -1593,24 +1608,28 @@ async function prepPhoto(file) {
   return { blob, ...size };
 }
 
-async function addPhoto(c, it) {
-  const file = await pickFile();
-  if (!file) return null;
-  try {
-    const { blob, w, h: ht } = await prepPhoto(file);
-    const ph = { id: store.newId(), caseId: c.id, itemId: it.id, blob, w, h: ht, takenAt: new Date().toISOString() };
-    await store.putPhoto(ph);
-    it.photoIds = [...(it.photoIds ?? []), ph.id];
-    await store.putCase(c);
-    return ph;
-  } catch (e) { toast(`사진을 저장하지 못했습니다: ${e.message}`); return null; }
+// 더한 장수를 돌려준다
+async function addPhotos(c, it, camera) {
+  let n = 0;
+  for (const file of await pickFiles(camera)) {
+    try {
+      const { blob, w, h: ht } = await prepPhoto(file);
+      const ph = { id: store.newId(), caseId: c.id, itemId: it.id, blob, w, h: ht, takenAt: new Date().toISOString() };
+      await store.putPhoto(ph);
+      it.photoIds = [...(it.photoIds ?? []), ph.id];
+      await store.putCase(c);
+      n++;
+    } catch (e) { toast(`사진을 저장하지 못했습니다: ${e.message}`); }
+  }
+  return n;
 }
 
 const photoTotal = (c) => c.items.reduce((s, it) => s + (it.photoIds?.length ?? 0), 0);
 
 // 현장사진 모아보기 — 사건의 사진을 항목별로 묶어 보여 준다
-async function viewPhotos(c) {
+async function viewPhotos(c, late = () => false) {
   const all = new Map((await store.casePhotos(c.id)).map((p) => [p.id, p]));
+  if (late()) return;
   const groups = CATEGORIES.flatMap((cat) => c.items.filter((i) => i.category === cat.id && i.photoIds?.length).map((it) => {
     const mine = it.photoIds.map((id) => all.get(id)).filter(Boolean);
     const lost = it.photoIds.length - mine.length;
@@ -1785,8 +1804,9 @@ function relayCard(own) {
   return card;
 }
 
-async function viewSettings(own) {
+async function viewSettings(own, late) {
   const cases = await store.allCases();
+  if (late()) return;
   mount(topbar("설정", { hash: "#/", label: "목록" }),
     h("main", { class: "page" },
       relayCard(own),
@@ -1803,7 +1823,19 @@ async function viewSettings(own) {
 let trail = [HOME], landing = null;
 const sameTrail = (a) => a.join("\n") === trail.join("\n");
 function keepTrail(next) { trail = next; history.replaceState({ trail }, "", next.at(-1)); }
-function jump(delta, next) { landing = next; history.go(delta); }
+function jump(delta, next) {
+  landing = next; history.go(delta);
+  setTimeout(() => { if (landing === next) land(); }, 1000); // 브라우저가 옮겼다고 알려 주지 않아도 멈춰 있지 않게
+}
+function land() { const next = landing; landing = null; keepTrail(next); return route(); }
+// 다른 화면으로 간다. 지나온 화면이면 그 자리로 되돌아간다
+function go(hash) {
+  if (landing || hash === trail.at(-1)) return;
+  const { back, next } = planMove(trail, hash);
+  if (back > 1) return jump(1 - back, next);
+  if (back) keepTrail(next); else { trail = next; history.pushState({ trail }, "", hash); }
+  return route();
+}
 // 지금 화면을 다른 화면으로 바꾼다(기록에 남기지 않음)
 function swap(hash) {
   const under = trail.slice(0, -1), i = under.indexOf(hash);
@@ -1815,11 +1847,14 @@ function startTrail() {
   const at = location.hash.length > 2 ? location.hash : HOME;
   if (history.state?.trail?.at(-1) === at) trail = history.state.trail;
   else { keepTrail([HOME]); if (at !== HOME) { trail = [HOME, at]; history.pushState({ trail }, "", at); } }
-  window.addEventListener("popstate", () => {
-    if (!landing || !history.state?.trail) return;
-    const next = landing; landing = null;
-    keepTrail(next); route();
+  // 화면 안의 링크도 go로 간다(새 탭으로 열기는 그대로)
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.('a[href^="#/"]');
+    if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); go(a.getAttribute("href"));
   });
+  window.addEventListener("popstate", () => { if (landing && history.state?.trail) land(); });
+  // 뒤로·앞으로 가기, 주소를 직접 고쳤을 때
   window.addEventListener("hashchange", () => {
     if (landing) return;
     const known = history.state?.trail;
@@ -1830,23 +1865,26 @@ function startTrail() {
 }
 
 // ── 시작 ──────────────────────────────────────────────
+let seq = 0; // 화면을 옮길 때마다 하나씩 센다. 자료를 늦게 읽은 앞 화면(late)이 새 화면을 덮지 않게 한다
 async function route() {
+  const mine = ++seq, late = () => mine !== seq;
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  document.querySelectorAll(".sheet-wrap").forEach((s) => s.remove());
+  document.querySelectorAll(".sheet-wrap").forEach((s) => s.close());
   window.onresize = null;
   refreshStrip = null;
   $app.classList.remove("wide");
-  if (!p.length) return viewList();
-  if (p[0] === "settings") return viewSettings(p[1] === "relay");
+  if (!p.length) return viewList(late);
+  if (p[0] === "settings") return viewSettings(p[1] === "relay", late);
   if (p[0] === "case") {
     const c = await store.getCase(p[1]);
+    if (late()) return;
     if (!c) return go("#/");
     if (p[2] !== "item" && dropBlank(c)) await store.putCase(c); // 입력하지 않고 나온 빈 항목
     if (p[2] === "s") return viewCaseStep(c, p[3]);
     if (p[2] === "item") return p[4] === "all" ? viewItemAll(c, p[3]) : viewItemStep(c, p[3], p[4]);
     if (p[2] === "summary") return swap(stepHash(c, "done"));
     if (p[2] === "report") return viewReport(c);
-    if (p[2] === "photos") return viewPhotos(c);
+    if (p[2] === "photos") return viewPhotos(c, late);
     if (p[2] === "entry") return viewEntry(c);
     return swap(stepHash(c, c.items.length ? "done" : "info"));
   }

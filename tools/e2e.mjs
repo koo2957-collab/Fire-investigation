@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
 
-// 나눠서 동시에: 끝에 --part=1, --part=2, --part=3 (없으면 전부 차례로). 부분끼리는 서로 기대지 않는다.
+// 나눠서 동시에: 끝에 --part=1 ~ --part=4 (없으면 전부 차례로). 부분끼리는 서로 기대지 않는다.
 const partArg = Number(process.argv.find((a) => a.startsWith("--part="))?.slice(7)) || 0;
 const run = (n) => !partArg || partArg === n;
 const [browser, shotDir, url = "http://localhost:5173/"] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
@@ -132,7 +132,7 @@ try {
   // 피해대상 고르기: 건물·부대설비·가재도구
   await ev(`await T.next(); for (const n of ["건물", "부대설비", "가재도구"]) await T.click(n, document.querySelector("main"));`);
   r = await ev(`return document.querySelector(".stephead").innerText.replace(/\\s+/g, " ") + " | " + document.querySelectorAll(".cat.on").length + " | " + document.querySelector(".stepnav .primary").textContent;`);
-  expect("피해대상 3개 고름 → 2/6 '무엇이 탔나요?' · 다음: 건물", r.startsWith("2 / 6") && r.includes("무엇이 탔나요") && r.includes("| 3 |") && r.endsWith("다음: 건물"), r);
+  expect("피해대상 3개 고름 → 2/6 '무엇이 피해를 입었나요?' · 다음: 건물", r.startsWith("2 / 6") && r.includes("무엇이 피해를 입었나요") && r.includes("| 3 |") && r.endsWith("다음: 건물"), r);
   await shot("02-pick");
   r = await ev(`const st = await import("/src/store.js"); const id = location.hash.split("/")[2]; const n = async () => (await st.getCase(id)).items.length;
     await T.next(); const h1 = location.hash, n1 = await n(); const addr = !!T.btn("주소로 자동 채우기"); await T.back(); const h2 = location.hash, n2 = await n();
@@ -531,7 +531,7 @@ try {
   r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "fa1", name: "집기 면적", items: [{ id: "f1", category: "furniture", method: "simple", label: "" }], cats: ["furniture"] }); location.hash = "#/case/fa1/item/f1/area"; await T.sleep(600); return document.querySelector("main").innerText;`);
   await shot("33-furniture-area");
   await ev(`const st = await import("/src/store.js"); location.hash = "#/"; await T.sleep(400); await st.deleteCase("fa1");`);
-  expect("집기비품: 탄 면적이 아니라 집기가 놓여 있던 수용면적을 물음", r.includes("집기가 놓여 있던 면적은 얼마인가요?") && r.includes("수용면적") && !r.includes("탄 면적은 얼마") && r.split("바닥면적입니다").length === 2, r);
+  expect("집기비품: 소실면적이 아니라 집기가 놓여 있던 수용면적을 물음", r.includes("집기가 놓여 있던 면적은 얼마인가요?") && r.includes("수용면적") && !r.includes("피해를 입은 면적은 얼마") && r.split("바닥면적입니다").length === 2, r);
 
   // 뒤로가기: 첫 화면은 늘 기록의 맨 아래, 되돌아간 화면은 다시 쌓이지 않음
   r = await ev(`const st = await import("/src/store.js"); const it = (id) => ({ id, category: "furniture", method: "individual", label: "책상", price: 100, qty: 1, elapsed: 1, life: 5, lossRate: 100 });
@@ -601,8 +601,8 @@ try {
     { id: "f1", category: "facility", method: "actual", label: "화재탐지", unitPrice: 9.5, units: 100, source: "별표5 P형", elapsed: 10, lossTable: "facility", lossOption: "F0", lossRate: 100 },
     { id: "m1", category: "machinery", method: "replacement", label: "프레스", price: 9000, qty: 1, elapsed: 3, source: "조사자 확인가", lossTable: "machinery", lossOption: "M1", lossRate: 100 },
     { id: "v1", category: "inventory", method: "book", label: "의류", value: 1000, lossRate: 100 },
-    { id: "o1", category: "other", method: "replacement", label: "간판", price: 1000, qty: 1, elapsed: 5, life: 10, lossRate: 100 },
-    { id: "s1", category: "structure", method: "originalCost", label: "담장", originalCost: 10000, elapsed: 20, priceIndexPct: 143, damagedUnits: 1, totalUnits: 0, life: 50, lossTable: "building", lossOption: "B8", lossRate: 20 },
+    { id: "o1", category: "other", method: "replacement", label: "비계", price: 1000, qty: 1, elapsed: 5, life: 10, lossRate: 100 },
+    { id: "s1", category: "structure", method: "originalCost", label: "옹벽", originalCost: 10000, elapsed: 20, priceIndexPct: 143, damagedUnits: 1, totalUnits: 0, life: 50, lossTable: "building", lossOption: "B8", lossRate: 20 },
     { id: "z1", category: "businessFacility", method: "simple", label: "식당", unitPrice: 300, industry: "일반음식점, 다과점", source: "표3-5 일반음식점, 다과점 '중' 300천원/㎡", area: 50, elapsed: 3, lossTable: "businessFacility", lossOption: "S1", lossRate: 100 },
     { id: "z2", category: "businessFacility", method: "repair", label: "주점", quotes: [1000, 1200], replacementCost: 3000, elapsed: 3 } ] };
     await st.putCase(AU); window.AG = async (i) => (await st.getCase("audit1")).items.find((x) => x.id === i); window.AP = async (i, k) => { location.hash = "#/case/audit1/item/" + i + "/" + k; await T.sleep(500); };`);
@@ -632,8 +632,60 @@ try {
   await shot("33-business-life");
   expect("영업시설 내용연수: 고른 업종 제안(9년), 수리비 방식도 표에서(6년), 손으로 고치면 근거에 표시", r.startsWith("일반음식점·다과점 — 9년") && r.includes("| 9 | 6 | 별표7 업소 일괄 6년 | 605") && r.endsWith("true | 7 | 별표6 숙박 및 음식점업 일반음식점·다과점 → 조사자가 고친 값(표 값 9)"), r);
   r = await ev(`location.hash = "#/case/audit1/report"; await T.sleep(700); return document.querySelector(".paper").innerText;`);
-  expect("조사서: 환입금액 공제·기타 재구입비 행", r.includes("환입금액 300천원을 피해액에서 공제") && /간판[\s\S]*1,000[\s\S]*55/.test(r), r.slice(0, 200));
+  expect("조사서: 환입금액 공제·기타 재구입비 행", r.includes("환입금액 300천원을 피해액에서 공제") && /비계[\s\S]*1,000[\s\S]*55/.test(r), r.slice(0, 200));
   await ev(`const st = await import("/src/store.js"); await st.deleteCase("audit1"); location.hash = "#/"; await T.sleep(300);`);
+
+  }
+  if (run(4)) {
+  // ── 실수로 두 번 누르기, 창을 연 채 뒤로가기, 고쳐 넣기 (v0.13.4 전체 점검에서 고친 것) ──
+  await ev(`const st = await import("/src/store.js"); window.confirm = () => true;
+    window.G = { all: () => st.allCases(), get: async (id) => (await st.allCases()).find((c) => c.id === id), put: (c) => st.putCase({ address: "", memo: "", fireDate: "2026-12-20", createdAt: new Date().toISOString(), ...c }),
+      to: async (h) => { location.hash = h; await T.sleep(400); }, text: (q = "main") => (document.querySelector(q)?.innerText ?? "").replace(/\\s+/g, " "),
+      date: async (el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); await T.sleep(300); },
+      twice: async (t) => { const b = T.btn(t); if (!b) throw new Error("버튼 없음: " + t); b.click(); b.click(); await T.sleep(600); } };`);
+  r = await ev(`await G.twice("새 사건"); const made = (await G.all()).length;
+    await G.put({ id: "g1", name: "두 번 누르기", cats: ["furniture", "vehicle"], items: [{ id: "a", category: "furniture", method: "book", label: "책상", value: 100, lossTable: "furniture", lossOption: "U1", lossRate: 100 }] });
+    const n = async () => (await G.get("g1")).items.length;
+    await G.to("#/case/g1/s/furniture"); await G.twice("하나 더 추가"); const add = await n();
+    await G.to("#/case/g1/s/furniture"); await G.to("#/case/g1/item/a/check"); await G.twice("복제"); const copy = await n();
+    await G.to("#/case/g1/s/furniture"); await G.twice("다음: 차량"); const next = await n(); return { made, add, copy, next };`);
+  expect("두 번 눌러도 한 번만: 새 사건 1, 하나 더 추가 1→2, (빈 것 정리) 복제 1→2, 다음 2→3", JSON.stringify(r) === JSON.stringify({ made: 1, add: 2, copy: 2, next: 3 }), JSON.stringify(r));
+  r = await ev(`await G.to("#/case/g1/item/a/method"); const o = document.querySelector(".opt"); o.click(); o.click(); await T.sleep(700); return location.hash.split("/").pop();`);
+  expect("선택 카드를 두 번 눌러도 질문 하나만 넘어감", r === "value", r);
+  r = await ev(`await G.to("#/case/g1/s/pick"); const before = G.text().includes("건 입력"); await T.click("계산 초기화"); await T.sleep(400); return [before, (await G.get("g1")).items.length, G.text().includes("건 입력"), G.text().includes("되돌리기"), location.hash].join();`);
+  await shot("40-pick-reset");
+  expect("피해대상 화면에서 계산 초기화 → 그 자리에서 비워지고 되돌리기가 보임", r === "true,0,false,true,#/case/g1/s/pick", r);
+
+  await ev(`await G.put({ id: "g2", name: "창", cats: ["machinery"], items: [{ id: "m", category: "machinery", method: "replacement", label: "선반", price: 1000, qty: 1, elapsed: 1, life: 10, lossTable: "machinery", lossOption: "M1", lossRate: 100 }] });
+    await G.to("#/case/g2/item/m/elapsed"); await T.click("날짜로 계산");`);
+  const opened = await ev(`return document.querySelectorAll(".sheet-wrap").length;`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); // 휴대폰 뒤로가기와 같은 '닫기' 요청
+  await sleep(300);
+  r = await ev(`return [document.querySelectorAll(".sheet-wrap").length, location.hash].join();`);
+  expect("창을 연 채 닫기 요청 → 창만 닫히고 화면은 그대로", opened === 1 && r === "0,#/case/g2/item/m/elapsed", `${opened} ${r}`);
+  r = await ev(`await T.click("날짜로 계산"); await G.date(document.querySelector('.sheet input[type="date"]'), "2020-01-10"); await T.click("적용", document.querySelector(".sheet")); await T.sleep(300); const src = document.querySelector("main .src")?.innerText;
+    await G.to("#/case/g2/s/info"); await G.date(T.field("화재일").querySelector("input"), "2026-01-05"); await G.to("#/case/g2/s/done");
+    const a = [...document.querySelectorAll("main .card .warn a")].find((x) => x.textContent === "기계장치 · 선반"), w = a?.parentElement.innerText; a?.click(); await T.sleep(400); return { src, w, h: location.hash, card: G.text(".rescard") };`);
+  await shot("41-date-changed");
+  expect("화재일을 고치면 전에 날짜로 계산한 경과연수를 다시 보라고 알림(결과 화면에서 누르면 그 항목으로)", r.src?.includes("2020-01-10 ~ 2026-12-20") && r.w?.includes("화재일(2026-01-05)에 맞게 다시 계산하세요") && r.h === "#/case/g2/item/m/check" && r.card.includes("다시 계산하세요"), JSON.stringify(r));
+
+  r = await ev(`await G.put({ id: "g3", name: "빠진 칸", cats: ["building"], items: [{ id: "b", category: "building", method: "standard", label: "거실" }] }); await G.to("#/case/g3/item/b/check"); const need = G.text(".rescard"); await T.click("채우러 가기"); await T.sleep(300); const h = location.hash.split("/").pop();
+    document.querySelector("details.manual").open = true; await T.type("신축단가", "１,２００"); await G.to("#/case/g3/item/b/check"); return { need, h, rows: G.text("main .list"), next: G.text(".rescard") };`);
+  expect("빠진 칸을 하나씩 알리고 '채우러 가기'가 그 질문을 엶, 전각 숫자·쉼표도 읽음", r.need.includes("신축단가를 입력하세요") && r.h === "unitPrice" && r.rows.includes("1,200 천원/㎡") && r.next.includes("소실면적을 입력하세요"), JSON.stringify(r));
+
+  r = await ev(`await G.put({ id: "g4", name: "화재일", cats: ["building"], items: [], site: { juso: { roadAddr: "예시로 1", jibunAddr: "예시동 1" }, fetchedAt: "2026-12-20T00:00:00Z", titleIdx: 0, titles: [{ dongNm: "", mainPurps: "단독주택", etcPurps: "단독주택", strct: "벽돌구조", useAprDay: "20050101", totArea: 100 }], price: { priceManwon: 300, scope: "시군구 전체", n: 3, period: "2026.07~2026.12", source: "실거래가" } } });
+    await G.to("#/case/g4/s/info"); const t = () => G.text(".card.site .autofill"), out = [t()]; for (const v of ["", "2001-01-01"]) { await G.date(T.field("화재일").querySelector("input"), v); out.push(t()); } return out;`);
+  expect("건물 경과연수 안내: 화재일이 없으면 넣으라고, 사용승인일보다 앞서면 확인하라고", r[0].includes("경과연수 21년") && r[1].includes("화재일을 넣으면") && r[2].includes("화재일을 확인하세요"), JSON.stringify(r));
+
+  r = await ev(`await G.put({ id: "g5", name: "비율", cats: ["householdGoods"], items: [{ id: "h", category: "householdGoods", method: "simple", label: "살림", houseType: "apt", state: "중", areaM2: 66, persons: 3, priceManwon: 400, lossTable: "householdGoods" }] });
+    const loss = () => G.to("#/case/g5/item/h/lossRate"), card = async () => { await T.next(); return G.text(".rescard"); };
+    await loss(); await T.loss("직접"); const stay = location.hash.split("/").pop(), empty = await card(); await loss(); await T.type("손해율", "30"); const noWhy = await card(); await loss(); await T.type("정한 근거", "전체 40점 중 12점"); const done = await card();
+    await G.to("#/case/g5/item/h/method"); await T.opt("개별"); return { stay, empty, noWhy, done, left: (await G.get("g5")).items[0].lossOption ?? null };`);
+  expect("가재도구 간이평가: 손해율을 비율로 직접 넣음(근거 필수) · 다른 방식과 비교하라는 안내 · 개별로 바꾸면 비워짐", r.stay === "lossRate" && r.empty.includes("손해율을 입력하세요") && r.noWhy.includes("근거를 적어 주세요") && r.done.includes("6,707") && !r.done.includes("⚠") && r.done.includes("간이평가는 실제 피해액과 차이가 크면") && r.left === null, JSON.stringify(r));
+
+  r = await ev(`const bad = [], tap = (h) => { const a = document.createElement("a"); a.href = h; document.body.append(a); a.click(); a.remove(); };
+    for (const gap of [0, 1, 3, 10, 30]) { tap("#/"); await T.sleep(250); tap("#/settings"); if (gap) await T.sleep(gap); tap("#/case/g2/s/info"); await T.sleep(350); if (location.hash !== "#/case/g2/s/info" || !G.text(".stephead").includes("언제, 어디서")) bad.push(gap + "ms " + location.hash + " " + G.text(".topbar")); } return bad.join(" / ");`);
+  expect("화면을 빠르게 옮겨도 늦게 뜬 앞 화면이 덮지 않음", r === "", r);
 
   }
   // 서비스워커

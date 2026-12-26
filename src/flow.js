@@ -24,22 +24,34 @@ export function known(c, it, k) {
 
 // 산정방식을 바꾸면 이름은 같아도 뜻이 달라지는 칸(건물 신축단가 ↔ 설비 단가, 1개 값 ↔ 합계)이 있다.
 // 그런 칸은 방식별로 따로 보관해 새 방식에 잘못 섞이지 않게 하고, 되돌아오면 돌려준다.
-const WITH_PRICE = ["source", "priceSourceType", "priceDate", "kind"];
+// 단가·재구입비의 근거(표 이름·조회일)도 그 금액 칸을 함께 쓰는 방식끼리만 나눠 쓴다.
+const SOURCE = ["source", "priceSourceType", "priceDate"];
+const priceSlot = (m) => { const f = m.fields.find((x) => x.k !== "life" && (x.picker || x.k === "price" || x.k === "replacementCost")); return f ? `${f.k}:${f.label}` : "none"; };
 export function changeMethod(it, id, methods) {
   if (it.method === id) return it;
   if (it.residualRateOverride != null && !(it.category === "building" && id === "repair")) Object.assign(it, releaseRate(it));
+  const swap = (keys, from, to) => {
+    const mine = {};
+    for (const k of keys) { if (it[k] != null) mine[k] = it[k]; delete it[k]; }
+    it.stash = { ...it.stash, [from]: mine };
+    Object.assign(it, it.stash[to]);
+  };
+  const [a, b] = [it.method, id].map((x) => priceSlot(methods.find((m) => m.id === x)));
+  if (a !== b) {
+    const was = lifeFrom(it);
+    if (was && !it.lifeSource) it.lifeSource = was; // 단가와 함께 온 내용연수는 그대로 쓰므로 근거도 남긴다
+    swap(SOURCE, a, b);
+    if (it.lifeSource && it.lifeSource === lifeFrom(it)) delete it.lifeSource; // 되돌아와 단가 근거에 다시 들어 있다
+  }
   const labels = {};
   for (const m of methods) for (const f of m.fields) (labels[f.k] ??= new Set()).add(f.label);
   const keys = Object.keys(labels).filter((k) => labels[k].size > 1);
-  if (keys.length) {
-    const mine = {};
-    for (const k of [...keys, ...WITH_PRICE]) { if (it[k] != null) mine[k] = it[k]; delete it[k]; }
-    it.stash = { ...it.stash, [it.method]: mine };
-    Object.assign(it, it.stash[id]);
-  }
+  if (keys.length) swap([...keys, "kind"], it.method, id);
   it.method = id;
   return it;
 }
+// 단가 근거에 함께 적힌 내용연수의 근거. 지금 내용연수와 다르면 undefined
+const lifeFrom = (it) => (it.life != null && it.source?.includes(`내용연수 ${it.life}년`) ? lifeOnly(it, { source: it.source.replace(EDITED, "") }).lifeSource : undefined);
 
 // 표에서 내용연수만 고를 때: 이미 넣은 단가·가격은 건드리지 않는다. 같은 표에서 정하는 가격 칸이 비어 있을 때만 함께 채운다.
 export function lifeOnly(it, p, main) {
@@ -51,7 +63,7 @@ export function lifeOnly(it, p, main) {
 const EDITED = / → 조사자가 고친 값\(표 값 ([\d.]+)\)$/;
 export function editValue(it, k, v) {
   const sk = k === "life" ? "lifeSource" : "source";
-  if (k === "life" && !it.lifeSource && it.life != null && it.source?.includes(`내용연수 ${it.life}년`)) it.lifeSource = lifeOnly(it, { source: it.source.replace(EDITED, "") }).lifeSource;
+  if (k === "life" && !it.lifeSource && lifeFrom(it)) it.lifeSource = lifeFrom(it);
   const s = it[sk];
   if (s && it[k] !== v) {
     const m = s.match(EDITED), orig = m ? Number(m[1]) : it[k], base = s.replace(EDITED, "");

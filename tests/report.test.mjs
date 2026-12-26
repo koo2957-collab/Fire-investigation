@@ -86,6 +86,28 @@ test("손해율 조정 사유가 산출과정에 들어감", () => {
   assert.ok(lines.includes("기본 40%에서 조정 — 사유: 천장 일부 철골 노출"), lines);
 });
 
+test("가재도구 간이평가: 손해율을 비율로 직접 정할 수 있고(제4장) 근거가 산출과정에 들어감", async () => {
+  const { checkLossRate } = await import("../src/engine.js");
+  const it = { category: "householdGoods", method: "simple", houseType: "apt", state: "중", areaM2: 66, persons: 3, priceManwon: 400, lossTable: "householdGoods", lossOption: "H5", lossRate: 30, lossReason: "전체 40점 중 12점" };
+  const s = make({ name: "비율", items: [it] }).sections[0];
+  assert.equal(s.tables[0].rows[0].at(-1), "6,707"); // 22,357 × 30%
+  assert.ok(s.explain[0].lines.includes("손해율 30%: 수리할 수 있는 물건의 수량·가격 비율로 정함 — 근거: 전체 40점 중 12점"), s.explain[0].lines.join("\n"));
+  const ok = (v) => { const r = checkLossRate(D.lossRate, "householdGoods", "H5", v); return [r.ok, !!r.adjusted]; };
+  assert.deepEqual([ok(30), ok(0), ok(101)], [[true, true], [false, false], [false, false]], "근거를 꼭 적게 하고 1~100%만 받는다");
+  assert.deepEqual(D.lossRate.householdGoods.options.filter((o) => o.methods).map((o) => [o.id, o.methods.join()]), [["H5", "simple"]]);
+});
+
+test("앞 산정방식에서 넣은 값은 조사서에 적히지 않고, 건물 수리비는 '기타'로 구분한다", async () => {
+  const { activeItem } = await import("../src/forms.js");
+  const old = { category: "machinery", method: "book", label: "선반", value: 100, price: 900, qty: 3, elapsed: 5, elapsedNote: "2020-01-01 ~ 2026-12-20", life: 10, quotes: [111, 222], lossTable: "machinery", lossOption: "M1", lossRate: 100 };
+  const s = make({ name: "방식 바꿈", items: [activeItem(old)] }).sections[0];
+  assert.deepEqual(s.tables[0].rows[0], ["회계장부", "선반", "", "100", "", "", "", "", "100", "100"]);
+  assert.ok(!/견적|경과연수|2020/.test(s.explain[0].lines.join()), s.explain[0].lines.join());
+  const b = make({ name: "건물 수리", items: [{ category: "building", method: "repair", label: "창호", quotes: [100, 120], replacementCost: 1000, elapsed: 5, life: 50 }] }).sections[0];
+  assert.equal(b.tables[0].rows[0][0], "기타(수리비)");
+  assert.ok(b.explain[0].lines.some((l) => l === "감가 여부: 재건축비 1,000천원의 20%인 200천원과 비교"), b.explain[0].lines.join("\n"));
+});
+
 test("모든 피해대상·산정방식에서 조사서가 만들어지고 NaN·undefined가 없음", async () => {
   const { CATEGORIES } = await import("../src/forms.js");
   const sample = { unitPrice: 500, area: 20, ratio: 0.1, units: 10, elapsed: 5, life: 40, remainingLife: 10, appraisal: 3000,

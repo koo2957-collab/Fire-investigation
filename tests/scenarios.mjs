@@ -5,6 +5,7 @@
 // item: { cat: 대상, method: 산정방식 카드 이름(방식이 하나면 생략), label: 설명,
 //         ask: [[질문 키, 값]] — 값이 { opt: "글자" }면 그 카드를 누른다, loss: 손해율 카드 %, expect: 이 항목 피해액(천원) }
 import { CAT } from "../src/forms.js";
+import { RATIO_KIND } from "../src/report.js";
 
 export const SCENARIOS = [
   {
@@ -12,7 +13,7 @@ export const SCENARIOS = [
     story: "아파트 66㎡ 내부 화재. 건물 내부마감재 소실, 부대설비·가재도구 전소.",
     items: [
       { cat: "building", method: "신축단가", label: "00층 000호 내부", ask: [["unitPrice", 704], ["area", 66], ["elapsed", 10], ["life", 75]], loss: 40, expect: 16603 },
-      { cat: "facility", method: "간이(재설비비율)", label: "부대설비", ask: [["unitPrice", 704], ["area", 66], ["ratio", { opt: "5%" }], ["elapsed", 10], ["life", 75]], loss: 100, expect: 2075 },
+      { cat: "facility", method: "간이(재설비비율)", label: "부대설비", ask: [["unitPrice", 704], ["area", 66], ["ratio", { opt: "전기설비와 위생설비" }], ["elapsed", 10], ["life", 75]], loss: 100, expect: 2075 },
       { cat: "householdGoods", method: "간이평가", label: "가재도구 일체", ask: [["houseType", { opt: "아파트" }], ["state", { opt: "중" }], ["areaM2", 66], ["persons", 3], ["priceManwon", 400]], loss: 100, expect: 22357 },
     ],
     total: { subtotal: 41035, debris: 4104, realEstate: 20546, movable: 24593, total: 45139 },
@@ -60,7 +61,7 @@ export const SCENARIOS = [
     note: "매뉴얼 예시의 총피해액 10,041,847천원은 덧셈 오기입니다(10,031,527 + 10,120 = 10,041,647). 앱은 10,041,647천원이 나와야 맞습니다.",
     items: [
       { cat: "building", method: "신축단가", label: "냉동창고", ask: [["unitPrice", 783], ["area", 22398], ["elapsed", 0], ["life", 38]], loss: 40, expect: 7015054 },
-      { cat: "facility", method: "간이(재설비비율)", label: "부대설비", ask: [["unitPrice", 783], ["area", 22398], ["ratio", { opt: "20%" }], ["elapsed", 0], ["life", 38]], loss: 60, expect: 2104516 },
+      { cat: "facility", method: "간이(재설비비율)", label: "부대설비", ask: [["unitPrice", 783], ["area", 22398], ["ratio", { opt: "전기·위생·냉난방·소화·승강기·수변전설비" }], ["elapsed", 0], ["life", 38]], loss: 60, expect: 2104516 },
       { cat: "vehicle", method: "시중매매가", label: "아반떼XD", ask: [["price", 8000]], expect: 8000 },
       { cat: "vehicle", method: "수리비", label: "NF소나타", ask: [["quotes", 200]], expect: 200 },
       { cat: "vehicle", method: "수리비", label: "카렌스Ⅱ", ask: [["quotes", 1000]], expect: 1000 },
@@ -123,7 +124,7 @@ export function toItem(x, houseTypes) {
     const f = m.fields.find((ff) => ff.k === k);
     if (!f) throw new Error(`${x.label}: 질문 '${k}'이(가) '${m.name}'에 없음`);
     if (k === "quotes") it.quotes = [v];
-    else if (v?.opt && k === "ratio") it.ratio = Number(v.opt.replace("%", "")) / 100;
+    else if (v?.opt && k === "ratio") it.ratio = Number(Object.keys(RATIO_KIND).find((r) => RATIO_KIND[r] === v.opt));
     else if (v?.opt && k === "houseType") it.houseType = houseTypes.find((h) => h.name === v.opt)?.id;
     else if (v?.opt) it[k] = v.opt;
     else it[k] = v;
