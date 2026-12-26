@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { markDraft, isBlank, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, unknownYear, usedPrice, goodCondition, specialOrder } from "../src/flow.js";
+import { markDraft, isBlank, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, unknownYear, usedPrice, goodCondition, specialOrder, planMove } from "../src/flow.js";
 import { CAT, CATEGORIES } from "../src/forms.js";
 import { calcItem } from "../src/engine.js";
 
@@ -122,4 +122,14 @@ test("영업시설 업종별 내용연수 제안은 별표6·7, 제5장 예시�
     for (const p of x.picks) assert.equal(p.life, { "별표7": t.table7.life, "별표6 숙박 및 음식점업": at("55"), "별표6 도매·소매업": at("52"), "매뉴얼 제5장 제7절 예시": { "다방": 6, "학원": 8 }[p.name] }[p.src], `${id} ${p.name}`);
   }
   assert.equal(at("51"), at("52"));
+});
+
+test("뒤로가기: 지나온 화면은 되돌아가고, 항목을 마치면 질문 화면을 뺀다", () => {
+  const H = "#/", s = (k) => `#/case/a/s/${k}`, q = (k) => `#/case/a/item/x/${k}`;
+  assert.deepEqual(planMove([H], s("info")), { back: 0, next: [H, s("info")] });
+  assert.deepEqual(planMove([H, s("info"), s("pick"), q("what")], H), { back: 4, next: [H] }, "첫 화면은 늘 맨 아래");
+  assert.deepEqual(planMove([H, s("info"), s("pick")], s("info")), { back: 2, next: [H, s("info")] });
+  assert.deepEqual(planMove([H, s("pick"), q("what"), q("price")], s("building")), { back: 2, next: [H, s("pick"), s("building")] });
+  assert.deepEqual(planMove([H, s("pick"), q("what")], "#/settings"), { back: 0, next: [H, s("pick"), q("what"), "#/settings"] }, "설정은 보고 돌아온다");
+  assert.deepEqual(planMove([H, s("pick"), q("what")], q("price")).back, 0);
 });

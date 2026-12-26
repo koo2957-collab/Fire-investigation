@@ -7,7 +7,7 @@ import * as store from "./store.js";
 import { relay, relaySettings, connectRelay, isTransient, failAdvice } from "./api.js";
 import { TABLE_FILE, TABLE_TITLE, PRICE_SOURCES, tableOfPicker, shopLinks, wonToThousand, median, resizePlan, kstStamp } from "./photo.js";
 import { VEHICLE_SOURCES, VEHICLE_LINKS, flattenVehicles, searchVehicles, standardPrice, yearOf, priceLooksOff, isTaxPrice, TAX_NOTE } from "./vehicle.js";
-import { markDraft, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, normalRate, unknownYear, usedPrice, goodCondition, specialOrder } from "./flow.js";
+import { markDraft, dropBlank, known, needBackup, changeMethod, lifeOnly, editValue, releaseRate, normalRate, unknownYear, usedPrice, goodCondition, specialOrder, planMove, HOME } from "./flow.js";
 import { MODELS, MAKERS, yearsOf, modelsOf } from "./vehicleModels.js";
 import { buildingCandidates, registerKeys, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, unitQueries, matchUnits, houseTypeOf, isMultiHome, wholeHouseArea, splitUnit, titleSummary, registerRows, periodLabel, siteTitle, syncPrefill, isAuto } from "./lookup.js";
 
@@ -246,7 +246,7 @@ function viewCaseStep(c, key) {
   if (CAT[key] && !caseCats(c).some((x) => x.id === key)) { c.cats = [...(c.cats ?? []), key]; store.putCase(c); }
   const steps = caseSteps(c);
   const i = steps.findIndex((s) => s.key === key);
-  if (i < 0) return location.replace(stepHash(c, "info"));
+  if (i < 0) return swap(stepHash(c, "info"));
   const nxt = steps[i + 1];
   const r = caseResult(c);
   const info = h("div", { class: "navinfo" }, h("span", {}, "총 피해액"), h("strong", {}, `${fmt(r.total)}천원`),
@@ -288,6 +288,28 @@ function infoStep(c) {
   ];
 }
 
+// 계산 초기화: 입력한 피해 항목만 비운다. 대상명·화재일·주소·메모는 그대로.
+// 잘못 눌러도 되돌리도록 직전 것 하나를 사건 안에 남겨 두고, 그 현장사진은 다음에 다시 초기화할 때 지운다.
+async function resetItems(c) {
+  const n = c.items.length, photos = photoTotal(c);
+  if (!n || !confirm(`입력한 피해 항목 ${n}건${photos ? `(현장사진 ${photos}장 포함)` : ""}을 모두 비우고 처음부터 다시 계산할까요?\n\n대상명·화재일·주소·메모는 그대로 남습니다.`)) return;
+  const old = new Set((c.cleared?.items ?? []).map((it) => it.id));
+  c.cleared = { items: c.items, cats: c.cats ?? [] };
+  c.items = []; c.cats = [];
+  await store.putCase(c);
+  if (old.size) await store.deletePhotos((ph) => old.has(ph.itemId), c.id);
+  go(stepHash(c, "pick"));
+  toast("계산을 초기화했습니다");
+}
+async function undoReset(c) {
+  Object.assign(c, c.cleared); delete c.cleared;
+  syncSite(c);
+  await store.putCase(c);
+  viewCaseStep(c, "pick");
+  toast("초기화 전으로 되돌렸습니다");
+}
+const resetBtn = (c) => (c.items.length ? h("button", { type: "button", class: "btn", onclick: () => resetItems(c) }, "↺ 계산 초기화") : null);
+
 function pickStep(c) {
   const sel = new Set(caseCats(c).map((x) => x.id));
   const tile = (cat) => {
@@ -300,9 +322,12 @@ function pickStep(c) {
     } }, h("span", { class: "ico" }, cat.icon), cat.name, n ? h("small", {}, `${n}건 입력`) : null);
   };
   return [
+    c.cleared && !c.items.length ? h("section", { class: "card note" }, h("p", {}, `초기화한 피해 항목 ${c.cleared.items.length}건이 있습니다. 새 항목을 넣기 전까지 되돌릴 수 있습니다.`),
+      h("button", { type: "button", class: "btn", onclick: () => undoReset(c) }, "되돌리기")) : null,
     ...[["부동산", "부동산 — 건물·설비"], ["동산", "동산 — 물건"]].map(([g, title]) =>
       h("section", { class: "group" }, h("h3", { class: "glabel" }, title), h("div", { class: "catgrid" }, CATEGORIES.filter((x) => x.group === g).map(tile)))),
     sel.size ? null : h("p", { class: "hint center" }, "하나 이상 고르세요. 나중에 이 단계로 돌아와 더 고를 수 있습니다."),
+    resetBtn(c),
   ];
 }
 
@@ -369,6 +394,7 @@ function doneStep(c, r) {
     groups,
     c.items.length ? h("a", { class: "btn big", href: `#/case/${c.id}/entry` }, "📋 국가화재정보시스템 입력용 요약표") : null,
     photoTotal(c) ? h("a", { class: "btn", href: `#/case/${c.id}/photos` }, `📷 현장사진 모아보기 (${photoTotal(c)}장)`) : null,
+    resetBtn(c),
     h("button", { type: "button", class: "linkbtn casedel", onclick: () => removeCases([{ c, r }]) }, "사건 삭제"),
   ];
 }
@@ -457,7 +483,7 @@ const skipQ = (c, it, q) => known(c, it, q.key) || !!q.field?.opt || byRate(it, 
 
 function viewItemStep(c, itemId, qKey) {
   const it = c.items.find((i) => i.id === itemId);
-  if (!it) return location.replace(stepHash(c, "done"));
+  if (!it) return swap(stepHash(c, "done"));
   const cat = CAT[it.category];
   const save = () => store.putCase(c);
   const cur = qKey ?? "what";
@@ -507,9 +533,9 @@ function siteBox(c, it) {
 }
 function whatQ(c, it, save) {
   return [
-    siteBox(c, it),
     field("설명(품명·위치)", h("input", { class: "bigin", value: it.label, placeholder: whatEx(it), oninput: (e) => { it.label = e.target.value; save(); } }),
       h("small", { class: "hint" }, "조사서에 적힐 이름입니다. 비워 두어도 됩니다.")),
+    siteBox(c, it),
     photoStrip(c, it, save),
   ];
 }
@@ -635,7 +661,7 @@ function checkPage(c, it, qs) {
 // ── 항목 입력: 한 화면 보기(익숙한 사용자용) ──────────
 function viewItemAll(c, itemId) {
   const it = c.items.find((i) => i.id === itemId);
-  if (!it) return location.replace(stepHash(c, "done"));
+  if (!it) return swap(stepHash(c, "done"));
   const cat = CAT[it.category];
   const save = () => store.putCase(c);
   const fieldsBox = h("div", { class: "fields" });
@@ -1771,6 +1797,38 @@ async function viewSettings(own) {
       disclaimer()));
 }
 
+// ── 화면 이동과 뒤로가기 ──────────────────────────────
+// 방문 기록에는 첫 화면에서 지금 화면까지의 길만 남긴다. 이미 지나온 화면으로 가면 새로 쌓지 않고 그 자리로 되돌아가므로,
+// 첫 화면은 늘 맨 아래에 있고 거기서 뒤로가기를 누르면 앱이 닫힌다. 길은 기록마다 history.state에 적어 새로고침해도 이어진다.
+let trail = [HOME], landing = null;
+const sameTrail = (a) => a.join("\n") === trail.join("\n");
+function keepTrail(next) { trail = next; history.replaceState({ trail }, "", next.at(-1)); }
+function jump(delta, next) { landing = next; history.go(delta); }
+// 지금 화면을 다른 화면으로 바꾼다(기록에 남기지 않음)
+function swap(hash) {
+  const under = trail.slice(0, -1), i = under.indexOf(hash);
+  if (i >= 0) return jump(i - under.length, under.slice(0, i + 1));
+  keepTrail([...under, hash]);
+  return route();
+}
+function startTrail() {
+  const at = location.hash.length > 2 ? location.hash : HOME;
+  if (history.state?.trail?.at(-1) === at) trail = history.state.trail;
+  else { keepTrail([HOME]); if (at !== HOME) { trail = [HOME, at]; history.pushState({ trail }, "", at); } }
+  window.addEventListener("popstate", () => {
+    if (!landing || !history.state?.trail) return;
+    const next = landing; landing = null;
+    keepTrail(next); route();
+  });
+  window.addEventListener("hashchange", () => {
+    if (landing) return;
+    const known = history.state?.trail;
+    if (known) { if (!sameTrail(known)) { trail = known; route(); } return; } // 뒤로·앞으로 가기
+    const { back, next } = planMove(trail, location.hash.length > 2 ? location.hash : HOME);
+    if (back) jump(-back, next); else { keepTrail(next); route(); }
+  });
+}
+
 // ── 시작 ──────────────────────────────────────────────
 async function route() {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -1786,11 +1844,11 @@ async function route() {
     if (p[2] !== "item" && dropBlank(c)) await store.putCase(c); // 입력하지 않고 나온 빈 항목
     if (p[2] === "s") return viewCaseStep(c, p[3]);
     if (p[2] === "item") return p[4] === "all" ? viewItemAll(c, p[3]) : viewItemStep(c, p[3], p[4]);
-    if (p[2] === "summary") return location.replace(stepHash(c, "done"));
+    if (p[2] === "summary") return swap(stepHash(c, "done"));
     if (p[2] === "report") return viewReport(c);
     if (p[2] === "photos") return viewPhotos(c);
     if (p[2] === "entry") return viewEntry(c);
-    return location.replace(stepHash(c, c.items.length ? "done" : "info"));
+    return swap(stepHash(c, c.items.length ? "done" : "info"));
   }
   go("#/");
 }
@@ -1802,7 +1860,7 @@ async function start() {
     $app.replaceChildren(h("p", { class: "need" }, `기준표를 읽지 못했습니다: ${e.message}`));
     return;
   }
-  window.addEventListener("hashchange", route);
+  startTrail();
   route();
   store.allCases().then((list) => { if (list.length) store.keepData(); }).catch(() => {});
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});

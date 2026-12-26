@@ -97,3 +97,16 @@ export function needBackup(cases, last, snooze, now = Date.now()) {
   if (last) return now - Date.parse(last) > 14 * DAY && cases.some((c) => (c.updatedAt ?? "") > last);
   return cases.some((c) => c.createdAt && now - Date.parse(c.createdAt) > 7 * DAY);
 }
+
+// 새 화면으로 갈 때 방문 기록을 어떻게 할지. trail=첫 화면부터 지금까지의 길, 새 화면은 이미 한 칸 쌓인 상태다.
+// back=되돌아갈 칸 수(0이면 그대로 둠), next=이동한 뒤의 길
+export const HOME = "#/";
+const isItemHash = (s) => /^#\/case\/[^/]+\/item\//.test(s);
+export function planMove(trail, hash) {
+  const i = trail.indexOf(hash);
+  if (i >= 0) return { back: trail.length - i, next: trail.slice(0, i + 1) };
+  // 항목 입력을 마치고 목록·결과로 가면 질문 화면들은 길에서 뺀다
+  let j = trail.length;
+  if (/^#\/case\/[^/]+\/s\//.test(hash)) while (j > 0 && isItemHash(trail[j - 1])) j--;
+  return { back: trail.length - j, next: [...trail.slice(0, j), hash] };
+}

@@ -523,15 +523,43 @@ try {
     location.hash = "#/case/late1/s/pick"; await T.sleep(400); await T.next(); await T.type("설명(품명·위치)", "안방"); await T.click("주소로 자동 채우기"); await T.sleep(200);
     document.querySelector(".sheet .search").value = "사하구 예시로 1"; await T.click("검색", document.querySelector(".sheet")); await T.sleep(800); document.querySelector(".sheet .list .row").click(); await T.sleep(1500); await T.click("건너뛰기");
     const hash = location.hash, head = document.querySelector(".stephead").innerText.replace(/\\s+/g, " "), box = document.querySelector("main").innerText, open = !!document.querySelector(".card.site"), kept = T.field("설명(품명·위치)").querySelector("input").value; const a = (await st.getCase("late1")).items[0].elapsed;
-    return { hash, head, open, kept, a, box: box.includes("주소 조회값") };`);
+    return { hash, head, open, kept, a, box: box.includes("주소 조회값"), first: T.field("설명(품명·위치)").getBoundingClientRect().bottom <= document.querySelector("main .manual").getBoundingClientRect().top };`);
   await shot("29-item-address");
   const late = await ev(`const st = await import("/src/store.js"); await T.step("building"); await T.next(); const f = (await st.getCase("late1")).items.find((x) => x.category === "facility"); await st.deleteCase("late1"); return f?.elapsed;`);
-  expect("항목 화면에서 주소 조회: 입력은 그대로, 경과 16년이 건물·부대설비에 함께 들어감", r.hash.endsWith("/what") && r.box && r.open && r.kept === "안방" && r.a === 16 && late === 16, JSON.stringify({ ...r, late }));
+  expect("항목 화면에서 주소 조회: 설명 칸이 맨 위, 입력은 그대로, 경과 16년이 건물·부대설비에 함께 들어감", r.hash.endsWith("/what") && r.first && r.box && r.open && r.kept === "안방" && r.a === 16 && late === 16, JSON.stringify({ ...r, late }));
 
   r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "fa1", name: "집기 면적", items: [{ id: "f1", category: "furniture", method: "simple", label: "" }], cats: ["furniture"] }); location.hash = "#/case/fa1/item/f1/area"; await T.sleep(600); return document.querySelector("main").innerText;`);
   await shot("33-furniture-area");
   await ev(`const st = await import("/src/store.js"); location.hash = "#/"; await T.sleep(400); await st.deleteCase("fa1");`);
   expect("집기비품: 탄 면적이 아니라 집기가 놓여 있던 수용면적을 물음", r.includes("집기가 놓여 있던 면적은 얼마인가요?") && r.includes("수용면적") && !r.includes("탄 면적은 얼마") && r.split("바닥면적입니다").length === 2, r);
+
+  // 뒤로가기: 첫 화면은 늘 기록의 맨 아래, 되돌아간 화면은 다시 쌓이지 않음
+  r = await ev(`const st = await import("/src/store.js"); const it = (id) => ({ id, category: "furniture", method: "individual", label: "책상", price: 100, qty: 1, elapsed: 1, life: 5, lossRate: 100 });
+    await st.putCase({ id: "nv1", name: "뒤로가기", fireDate: "2026-12-20", cats: ["furniture"], items: [it("n1")] }); location.hash = "#/settings"; await T.sleep(300); location.hash = "#/"; await T.sleep(400);
+    const at = () => location.hash.replace("#/case/nv1", "") + ":" + history.state.trail.length, back = async () => { history.back(); await T.sleep(350); return at(); }, out = [at()];
+    document.querySelector('.cases .list a[href*="nv1"]').click(); await T.sleep(500); out.push(at()); await T.step("pick"); await T.step("furniture"); out.push(at());
+    document.querySelector(".catsum .list .row").click(); await T.sleep(400); await T.page("price"); await T.page("elapsed"); out.push(at()); out.push(await back());
+    await T.finish(); await T.sleep(200); out.push(at()); await T.step("done"); out.push(at()); await T.step("pick"); out.push(at()); out.push(await back());
+    await T.step("pick"); document.querySelector(".topbar .x").click(); await T.sleep(500); out.push(at(), !!document.querySelector(".cases"), document.querySelectorAll(".sheet-wrap").length); return out;`);
+  const under = await send("Page.getNavigationHistory"), cur = under.entries[under.currentIndex], below = under.entries[under.currentIndex - 1];
+  expect("뒤로가기: 길만 남고, ✕로 첫 화면에 가면 그 아래에 작업 화면이 없음", r[0] === "#/:1" && r[1] === "/s/done:2" && r.at(-3) === "#/:1" && r.at(-2) === true && cur.url.endsWith("#/") && !below?.url.includes("#"), JSON.stringify([r, cur.url, below?.url]));
+  expect("뒤로가기: 항목을 마치면 질문 화면은 빠지고 앞 단계로", r.slice(2, 9).join(" ").replaceAll("/item/n1", "") === "/s/furniture:4 /elapsed:7 /price:6 /s/furniture:4 /s/done:2 /s/pick:3 /s/done:2", JSON.stringify(r));
+  await ev(`const st = await import("/src/store.js"); await st.deleteCase("nv1"); location.hash = "#/settings"; await T.sleep(300); location.hash = "#/"; await T.sleep(400);`);
+
+  // 계산 초기화: 항목만 비우고 사건 정보는 유지, 되돌리기, 두 번째 초기화 때 앞 사진 정리
+  r = await ev(`const st = await import("/src/store.js"); const item = (id, p) => ({ id, category: "furniture", method: "individual", label: "책상", price: 100, qty: 1, elapsed: 1, life: 5, lossRate: 100, photoIds: [p] });
+    for (const [p, i] of [["rp1", "r1"], ["rp2", "r2"]]) await st.putPhoto({ id: p, caseId: "rs1", itemId: i, blob: new Blob(["x"], { type: "image/jpeg" }), w: 1, h: 1, takenAt: "2026-12-26T00:00:00Z" });
+    await st.putCase({ id: "rs1", name: "초기화 시험", address: "예시로 1", memo: "메모", fireDate: "2026-12-20", cats: ["furniture"], items: [item("r1", "rp1")] });
+    const orig = window.confirm; let msg = "", yes = false; window.confirm = (m) => { msg = m; return yes; }; const get = () => st.getCase("rs1"), pics = async () => (await st.casePhotos("rs1")).map((p) => p.id).sort().join();
+    location.hash = "#/case/rs1/s/done"; await T.sleep(500); await T.click("계산 초기화"); await T.sleep(300); const no = (await get()).items.length;
+    yes = true; await T.click("계산 초기화"); await T.sleep(500); const a = await get(), hash = location.hash, amt = document.querySelector(".navinfo").innerText, pa = await pics();
+    window.RS = { msg, no, a: [a.items.length, a.cats.length, a.name, a.address, a.memo, a.fireDate].join("|"), hash, amt, pa }; return 1;`);
+  await shot("34-reset");
+  r = await ev(`const st = await import("/src/store.js"); const get = () => st.getCase("rs1"); await T.click("되돌리기"); await T.sleep(400); const b = await get(); const back = [b.items.map((x) => x.id).join(), b.cats.join(), !b.cleared, !!T.btn("계산 초기화")].join("|");
+    await T.click("계산 초기화"); await T.sleep(400); const c2 = await get(); c2.items = [{ ...c2.cleared.items[0], id: "r2", photoIds: ["rp2"] }]; await st.putCase(c2); location.hash = "#/"; await T.sleep(300); location.hash = "#/case/rs1/s/pick"; await T.sleep(400); const hidden = !T.btn("되돌리기");
+    await T.click("계산 초기화"); await T.sleep(500); const left = (await st.casePhotos("rs1")).map((p) => p.id).join(); location.hash = "#/"; await T.sleep(300); await st.deleteCase("rs1"); delete window.confirm; return { ...RS, back, hidden, left };`);
+  expect("계산 초기화: 취소하면 그대로, 확인하면 항목만 비우고 사건 정보 유지", r.no === 1 && r.msg.includes("1건(현장사진 1장 포함)") && r.a === "0|0|초기화 시험|예시로 1|메모|2026-12-20" && r.hash.endsWith("/s/pick") && /\b0천원/.test(r.amt) && r.pa === "rp1,rp2", JSON.stringify(r));
+  expect("초기화 되돌리기, 새 항목을 넣으면 되돌리기 숨김, 다시 초기화하면 앞 사진만 정리", r.back === "r1|furniture|true|true" && r.hidden && r.left === "rp2", JSON.stringify(r));
 
   // 가재도구 집 면적: 검색어의 동·호로 바로, 단독주택은 연면적, 다가구는 직접
   r = await ev(`const st = await import("/src/store.js"); const out = {}; const F1 = window.fetch;
