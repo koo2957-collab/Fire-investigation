@@ -350,9 +350,7 @@ try {
     const hoI = T.field("호").querySelector("input"); hoI.value = "1203"; await T.click("찾기", document.querySelector(".sheet .btn.primary").parentElement); await T.sleep(800);`);
   r = await ev(`return document.querySelector(".card.site").innerText;`);
   expect("전유면적 84.97㎡ · ㎡당 주택가격 511만원(같은 단지 3건)", r.includes("84.97㎡") && r.includes("511만원") && r.includes("같은 단지 3건"), r);
-  await ev(`await T.click("공시지가(참고)"); await T.sleep(800);`);
-  r = await ev(`return document.querySelector(".card.site").innerText;`);
-  expect("공시지가 2,350,000원/㎡ (참고)", r.includes("2,350,000원/㎡"), r);
+  expect("건축물 정보 카드: 공시지가·'더 보기' 없이 [조회 자료 지우기]가 바로 보임", !/공시지가|더 보기/.test(r) && r.includes("조회 자료 지우기"), r);
   await shot("16-site-full");
   await ev(`await T.step("householdGoods"); await T.click("＋ 가재도구 추가"); await T.sleep(400); window.HH = document.querySelector(".stephead").innerText.replace(/\\s+/g, " "); await T.page("state"); await T.opt("중"); await T.page("persons"); await T.type("거주인원", "3");
     await T.page("priceManwon");`); await shot("16b-auto-price"); await ev(`window.V = [T.field("㎡당 주택가격").querySelector("input").value]; await T.page("areaM2"); V.push(T.field("주택면적").querySelector("input").value);
@@ -373,7 +371,7 @@ try {
   expect("가재도구: 주택가격 511·면적 84.97·아파트 자동 입력", r.startsWith("511 | 84.97 | 아파트") && r.includes("천원"), r);
   await ev(`await T.finish(); location.hash = T.base() + "/report"; await T.sleep(700);`);
   r = await ev(`return document.querySelector(".paper").innerText;`);
-  expect("조사서: 건축물 현황·근거(건축물대장·실거래가)·공시지가 참고", r.includes("건축물 현황") && r.includes("근거: 건축물대장") && r.includes("근거: 주택가격 ㎡당 511만원") && r.includes("개별공시지가(참고)"), r.slice(0, 600));
+  expect("조사서: 건축물 현황·근거(건축물대장·실거래가), 공시지가 없음", r.includes("건축물 현황") && r.includes("근거: 건축물대장") && r.includes("근거: 주택가격 ㎡당 511만원") && !r.includes("공시지가"), r.slice(0, 600));
   await shot("17-report-site");
 
   // ── 5단계 시가조사표·현장사진·쇼핑 검색 (모의 쇼핑 응답, AI 없음) ──
@@ -491,7 +489,7 @@ try {
   await shot("30-site-fail");
   r = await ev(`FAIL.building = 1; await T.click("다시 조회"); await T.sleep(2600); const text = document.querySelector(".card.site").innerText; const fail = !!document.querySelector(".site-fail"); const plain = T.btn("다시 조회", document.querySelector(".card.site")).checkVisibility();
     await T.click("건축물대장 보기"); await T.sleep(200); return { n: FN.building, text, fail, plain, reg: document.querySelector(".sheet .register").innerText.replace(/\\s+/g, " "), links: [...document.querySelectorAll(".sheet a")].map((a) => a.href).join(" ") };`);
-  expect("다시 조회 → 채워지고 안내 사라짐, 단추는 '더 보기' 밖에", r.n === 4 && !r.fail && r.plain && r.text.includes("경과연수 16년"), JSON.stringify(r));
+  expect("다시 조회 → 채워지고 안내 사라짐, [다시 조회] 단추는 그대로 보임", r.n === 4 && !r.fail && r.plain && r.text.includes("경과연수 16년"), JSON.stringify(r));
   expect("건축물대장 보기: 표제부 내용과 공식 열람 사이트", r.reg.includes("철근콘크리트구조") && r.reg.includes("12,450.6㎡") && r.reg.includes("2010-03-15") && r.links.includes("gov.kr") && r.links.includes("eais.go.kr"), JSON.stringify(r));
   await shot("31-register");
   r = await ev(`history.back(); await T.sleep(400); location.hash = "#/case/fail1/s/info"; await T.sleep(400); FAIL.building = 9; FAIL.trades = 9; await T.click("다시 조회", document.querySelector(".card.site")); await T.sleep(1800); const x = document.querySelector(".card.site").innerText;
@@ -676,6 +674,11 @@ try {
   r = await ev(`await G.put({ id: "g4", name: "화재일", cats: ["building"], items: [], site: { juso: { roadAddr: "예시로 1", jibunAddr: "예시동 1" }, fetchedAt: "2026-12-20T00:00:00Z", titleIdx: 0, titles: [{ dongNm: "", mainPurps: "단독주택", etcPurps: "단독주택", strct: "벽돌구조", useAprDay: "20050101", totArea: 100 }], price: { priceManwon: 300, scope: "시군구 전체", n: 3, period: "2026.07~2026.12", source: "실거래가" } } });
     await G.to("#/case/g4/s/info"); const t = () => G.text(".card.site .autofill"), out = [t()]; for (const v of ["", "2001-01-01"]) { await G.date(T.field("화재일").querySelector("input"), v); out.push(t()); } return out;`);
   expect("건물 경과연수 안내: 화재일이 없으면 넣으라고, 사용승인일보다 앞서면 확인하라고", r[0].includes("경과연수 21년") && r[1].includes("화재일을 넣으면") && r[2].includes("화재일을 확인하세요"), JSON.stringify(r));
+
+  r = await ev(`const c = await G.get("g4"); await G.put({ ...c, fireDate: "2026-12-20", site: { ...c.site, land: { price: 2350000, year: "2026" } }, items: [{ id: "b", category: "building", method: "standard", label: "거실", unitPrice: 704, area: 66, elapsed: 10, life: 75, lossTable: "building", lossOption: "B5", lossRate: 40 }] });
+    await G.to("#/case/g4/report"); const paper = G.text(".paper"); await G.to("#/case/g4/s/info"); const card = G.text(".card.site"); await T.click("조회 자료 지우기"); await T.sleep(400); const c2 = await G.get("g4");
+    return { paper: paper.includes("건축물 현황") && !paper.includes("공시지가"), card: !/공시지가|더 보기/.test(card), gone: !c2.site && !document.querySelector(".card.site"), kept: [c2.items[0].area, c2.items[0].elapsed].join() };`);
+  expect("전에 받아 둔 공시지가는 카드·조사서에 안 나오고, [조회 자료 지우기]는 항목에 넣은 값을 남김", r.paper && r.card && r.gone && r.kept === "66,10", JSON.stringify(r));
 
   r = await ev(`await G.put({ id: "g5", name: "비율", cats: ["householdGoods"], items: [{ id: "h", category: "householdGoods", method: "simple", label: "살림", houseType: "apt", state: "중", areaM2: 66, persons: 3, priceManwon: 400, lossTable: "householdGoods" }] });
     const loss = () => G.to("#/case/g5/item/h/lossRate"), card = async () => { await T.next(); return G.text(".rescard"); };

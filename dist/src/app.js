@@ -1208,7 +1208,6 @@ async function openPicker(id, c, it, patch, { query = "", into = null, all = fal
   // into가 있으면 아래 창 대신 그 자리에 펼친다(한 질문씩 화면)
   const sheet = into ? (title, ...content) => { into.replaceChildren(h("p", { class: "lbl" }, title), ...content); return () => {}; } : sheetWin;
   const drill = !!into;
-  const label = (t) => (it.label ? {} : { label: t });
 
   if (id === "building") {
     const rows = (await table("buildingUnitCost")).rows;
@@ -1390,7 +1389,7 @@ function addressSheet(c) {
   const close = sheet({ title: "주소 조회", full: true },
     h("div", { class: "inrow sheet-search" }, input, h("button", { class: "btn primary", onclick: run }, "검색")), list,
     h("p", { class: "hint" }, "도로명·지번·건물명으로 찾습니다. 아파트는 동·호까지 적으면 집 면적도 함께 찾습니다."),
-    h("p", { class: "hint" }, "주소 검색어와 지번 코드가 조회 서버를 거쳐 행정안전부·국토교통부·브이월드 공공 API로 전송됩니다. 피해 내용·금액은 보내지 않습니다."));
+    h("p", { class: "hint" }, "주소 검색어와 지번 코드가 조회 서버를 거쳐 행정안전부·국토교통부 공공 API로 전송됩니다. 피해 내용·금액은 보내지 않습니다."));
   input.focus(); input.select();
   if (!relaySettings().ready) list.replaceChildren(h("p", { class: "need" }, "주소를 조회하려면 설정에서 접근코드를 먼저 넣으세요."), h("a", { class: "btn", href: "#/settings" }, "설정으로"));
 }
@@ -1430,11 +1429,6 @@ function siteCard(c) {
   const t = siteTitle(s);
   const e = t ? elapsedFromApproval(t.useAprDay, c.fireDate) : null;
   const type = t ? houseTypeOf(t) : "otherHouse";
-  const status = h("div");
-  const busy = async (label, fn) => {
-    status.replaceChildren(h("p", { class: "hint" }, `${label} 조회 중…`));
-    try { const x = structuredClone(s); await fn(x); await saveSite(c, (cur) => { cur.site = x; }); } catch (err) { status.replaceChildren(h("p", { class: "need" }, `${label}: ${err.message}`)); }
-  };
   // 건축물대장·실거래가 다시 조회. 둘 다 안 되면 있던 자료는 그대로 둔다
   const reload = async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "다시 조회 중…";
@@ -1476,15 +1470,11 @@ function siteCard(c) {
         li("가재도구 집 면적", s.unit ? `${fmt(s.unit.area)}㎡ (${[s.unit.dongNm, s.unit.hoNm].filter(Boolean).join(" ")} 전유면적)` : wholeHouseArea(t) ? `${fmt(wholeHouseArea(t))}㎡ (단독주택 연면적)` : isMultiHome(t) ? "동·호를 넣으면 채워집니다" : "그 집이 쓰는 면적을 직접 넣어야 합니다"),
         li("가재도구 ㎡당 주택가격", s.price ? `${fmt(s.price.priceManwon)}만원 (${s.price.scope} ${s.price.n}건 평균, ${s.price.period})` : s.priceFail ? "다시 조회하면 채워집니다" : `직접 넣어야 합니다${s.priceError ? ` — ${s.priceError}` : ""}`))),
     stale ? h("p", { class: "warn" }, "화재일이 바뀌어 실거래가 기간이 다릅니다. '다시 조회'를 눌러 주세요.") : null,
-    s.land ? h("p", {}, `개별공시지가 ${fmt(s.land.price)}원/㎡ (${s.land.year}년) — 참고용, 토지는 산정대상 아님`) : null,
     s.titles?.length && type !== "detached" ? h("button", { type: "button", class: `btn${!s.unit && isMultiHome(t) ? " primary" : ""}`, onclick: () => unitSheet(c) }, s.unit ? "동·호 바꾸기" : "동·호 넣기 (집 면적 찾기)") : null,
     failed.length ? null : h("button", { type: "button", class: "btn", onclick: reload }, "🔄 다시 조회"),
-    h("details", { class: "manual" }, h("summary", {}, "더 보기"), h("div", { class: "site-actions" },
-      h("button", { type: "button", class: "btn small", onclick: () => busy("공시지가", fetchLand) }, "공시지가(참고)"),
-      h("button", { type: "button", class: "btn small ghost danger", onclick: () => {
-        if (confirm("주소 조회 자료를 지울까요? 이미 항목에 넣은 값은 그대로 남습니다.")) saveSite(c, (cur) => { delete cur.site; });
-      } }, "지우기"))),
-    status);
+    h("div", { class: "site-actions" }, h("button", { type: "button", class: "btn small ghost danger", onclick: () => {
+      if (confirm("주소 조회 자료를 지울까요? 이미 항목에 넣은 값은 그대로 남습니다.")) saveSite(c, (cur) => { delete cur.site; });
+    } }, "조회 자료 지우기")));
 }
 
 // 동·호 → 전유면적. 가재도구 항목에서 열었으면(it) 그 항목의 면적도 바꾼다.
@@ -1541,12 +1531,6 @@ function setPrice(s, d, fireDate) {
   delete s.priceError;
 }
 const fetchPrice = async (s, fireDate) => setPrice(s, await loadTrades(s, fireDate), fireDate);
-
-async function fetchLand(s) {
-  const d = await relay("/landprice", { pnu: s.juso.pnu });
-  if (!d.items.length) throw new Error("이 필지의 공시지가 자료가 없습니다");
-  s.land = d.items[0];
-}
 
 // ── 시가조사표·현장사진·쇼핑 검색 (5단계) ─────────────
 // 재구입비는 별표8~10 시가조사표 행에서 고른다. 표에 없으면 쇼핑 검색으로 조사자 확인가를 넣는다.
@@ -1882,7 +1866,6 @@ async function route() {
     if (p[2] !== "item" && dropBlank(c)) await store.putCase(c); // 입력하지 않고 나온 빈 항목
     if (p[2] === "s") return viewCaseStep(c, p[3]);
     if (p[2] === "item") return p[4] === "all" ? viewItemAll(c, p[3]) : viewItemStep(c, p[3], p[4]);
-    if (p[2] === "summary") return swap(stepHash(c, "done"));
     if (p[2] === "report") return viewReport(c);
     if (p[2] === "photos") return viewPhotos(c, late);
     if (p[2] === "entry") return viewEntry(c);

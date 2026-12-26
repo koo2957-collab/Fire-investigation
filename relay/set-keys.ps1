@@ -15,8 +15,7 @@ Write-Host "글자는 * 로만 보입니다. 아직 없는 키는 그냥 Enter�
 Write-Host ""
 $keys = @(
   @("JUSO_KEY", "1. 도로명주소 검색 API 승인키"),
-  @("DATA_GO_KR_KEY", "2. 공공데이터포털 일반 인증키 (Decoding)"),
-  @("VWORLD_KEY", "3. 브이월드 인증키 (없으면 Enter)")
+  @("DATA_GO_KR_KEY", "2. 공공데이터포털 일반 인증키 (Decoding)")
 )
 foreach ($k in $keys) {
   $s = Read-Host $k[1] -AsSecureString

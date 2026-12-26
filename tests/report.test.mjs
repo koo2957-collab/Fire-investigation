@@ -25,6 +25,7 @@ const apt = {
 
 test("서식 번호 [1]~[8]이 모두 정의됨", () => {
   assert.deepEqual(SECTIONS.map((s) => s.no), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(SECTIONS.find((s) => s.no === 4).tables.length, 2, "가재도구는 간이평가와 개별 두 표");
 });
 
 test("제1절 아파트 — 건물 표 한 줄이 예시와 같음", () => {
@@ -59,11 +60,12 @@ test("제1절 아파트 — 잔존물 41,035 → 4,104, 총 45,139", () => {
   assert.ok(rep.total.process[0].includes("18,678 × 1.1 = 20,546"));
 });
 
-test("빈 서식 포함 옵션: [1]~[8] 모두 나옴", () => {
-  const c = { name: "빈 사건", items: [] };
-  const rep = buildReport(c, [], calcCase([], ctx), D, { includeEmpty: true });
-  assert.deepEqual(rep.sections.map((s) => s.no), [1, 2, 3, 4, 5, 6, 7, 8]);
-  assert.equal(rep.sections.find((s) => s.no === 4).tables.length, 2);
+test("피해가 없는 대상의 서식은 넣지 않고, 전에 받아 둔 공시지가는 적지 않는다", () => {
+  const site = { titleIdx: 0, fetchedAt: "2026-12-20T00:00:00Z", titles: [{ dongNm: "101동", mainPurps: "공동주택", strct: "철근콘크리트구조" }], unit: { dongNm: "101동", hoNm: "1203호", area: 84.97 }, land: { price: 2350000, year: "2026" } };
+  const rep = make({ name: "빈 사건", items: [], site });
+  assert.deepEqual(rep.sections, []);
+  assert.deepEqual(rep.info.map(([k]) => k), ["대상명", "화재일", "소재지", "건축물 현황", "전유면적"]);
+  assert.ok(!JSON.stringify(rep).includes("공시지가"));
 });
 
 test("예술품은 잔존물 산정대상에서 빠지고 동산에 그대로 더함", () => {

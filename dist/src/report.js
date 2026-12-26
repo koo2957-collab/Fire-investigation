@@ -223,20 +223,20 @@ export function explain(it, r, D) {
 }
 
 // ── 조사서 전체 ───────────────────────────────────────
-// entries: [{ it, r }] (계산이 끝난 항목), sum: calcCase 결과, D: 기준표, opts.includeEmpty: 빈 서식도 넣기
-export function buildReport(c, entries, sum, D, { includeEmpty = false, incomplete = 0 } = {}) {
+// entries: [{ it, r }] (계산이 끝난 항목), sum: calcCase 결과, D: 기준표, incomplete: 입력이 끝나지 않아 빠진 항목 수
+export function buildReport(c, entries, sum, D, { incomplete = 0 } = {}) {
   const excluded = new Set(D?.rules?.debrisRemoval?.excludedCategories ?? ["artwork", "valuables"]);
   const realEstateCats = new Set(D?.rules?.summary?.realEstate ?? ["building", "facility", "structure", "businessFacility"]);
 
   const sections = [];
   for (const s of SECTIONS) {
     const mine = entries.filter((e) => s.cats.includes(e.it.category));
-    if (!mine.length && !includeEmpty) continue;
+    if (!mine.length) continue;
     const mixed = new Set(mine.map((e) => e.it.category)).size > 1;
     const tables = [];
     for (const t of s.tables) {
       const rowsOf = mine.filter((e) => !t.filter || t.filter(e.it));
-      if (!rowsOf.length && mine.length && s.tables.length > 1) continue; // 같은 서식의 다른 표만 쓴 경우
+      if (!rowsOf.length && s.tables.length > 1) continue; // 같은 서식의 다른 표만 쓴 경우
       const cols = t.head[t.head.length - 1].length + (t.head.length > 1 ? t.head[0].filter((x) => x.rs).length : 0);
       tables.push({
         subtitle: t.subtitle, formula: t.formula, head: t.head, cols,
@@ -308,13 +308,12 @@ export function summaryTSV(rep) {
     .map((r) => r.map(esc).join("\t")).join("\n");
 }
 
-// 주소 연동으로 받은 건축물 현황·공시지가(참고)
+// 주소 연동으로 받은 건축물 현황
 function siteInfo(site) {
   if (!site) return [];
   const out = [];
   const t = site.titles?.[site.titleIdx ?? 0];
   if (t) out.push(["건축물 현황", `${titleSummary(t)} (건축물대장, ${kstStamp(site.fetchedAt).slice(0, 10)} 조회)`]);
   if (site.unit?.area) out.push(["전유면적", `${site.unit.dongNm ?? ""} ${site.unit.hoNm} ${n(site.unit.area)}㎡`.trim()]);
-  if (site.land?.price) out.push(["개별공시지가(참고)", `${n(site.land.price)}원/㎡ (${site.land.year}년) — 토지는 피해액 산정대상이 아님`]);
   return out;
 }

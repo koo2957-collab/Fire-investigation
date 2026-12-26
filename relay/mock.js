@@ -1,5 +1,5 @@
 // 모의 공공 API 응답 — 인증키 없이 화면·중계 서버를 점검하기 위한 가짜 자료(실제 건물이 아님).
-// 응답 모양은 각 API의 형식(도로명주소 JSON, 건축HUB JSON, 실거래가 XML, 브이월드 JSON)을 따른다.
+// 응답 모양은 각 API의 형식(도로명주소 JSON, 건축HUB JSON, 실거래가 XML)을 따른다.
 
 const JUSO = {
   results: {
@@ -41,11 +41,6 @@ function tradesXml(ym) {
   const items = rows.map((t) => `<item><aptNm>${t[0]}</aptNm><umdNm>${t[1]}</umdNm><dealAmount>${t[2]}</dealAmount><excluUseAr>${t[3]}</excluUseAr><floor>${t[4]}</floor><dealYear>${t[5]}</dealYear><dealMonth>${t[6]}</dealMonth><dealDay>${t[7]}</dealDay><buildYear>2010</buildYear><cdealType>${t[8]}</cdealType></item>`).join("");
   return `<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>000</resultCode><resultMsg>OK</resultMsg></header><body><items>${items}</items><numOfRows>1000</numOfRows><pageNo>1</pageNo><totalCount>${rows.length}</totalCount></body></response>`;
 }
-const LAND = { indvdLandPrices: { field: [
-  { pnu: "2638010100101000002", stdrYear: "2026", stdrMt: "01", pblntfPclnd: "2350000", pblntfDe: "2026-04-30" },
-  { pnu: "2638010100101000002", stdrYear: "2025", stdrMt: "01", pblntfPclnd: "2280000", pblntfDe: "2025-04-30" },
-], totalCount: "2" } };
-
 const SHOP = { items: [
   { title: "예시전자 <b>양문형 냉장고</b> 830L", lprice: "1890000", mallName: "예시몰", maker: "예시전자", brand: "예시", category1: "디지털/가전", category2: "냉장고", link: "https://example.com/1" },
   { title: "예시전자 <b>양문형 냉장고</b> 821L 메탈", lprice: "2150000", mallName: "다른몰", maker: "예시전자", brand: "예시", category1: "디지털/가전", category2: "냉장고", link: "https://example.com/2" },
@@ -65,6 +60,5 @@ export async function mockFetch(input) {
     return ok(hubJson(UNITS.filter((x) => x.hoNm === ho && (!dong || x.dongNm === dong))));
   }
   if (u.pathname.endsWith("/getRTMSDataSvcAptTrade")) return ok(tradesXml(u.searchParams.get("DEAL_YMD")), "application/xml");
-  if (u.hostname === "api.vworld.kr") return ok(JSON.stringify(LAND));
   return new Response("not found", { status: 404 });
 }

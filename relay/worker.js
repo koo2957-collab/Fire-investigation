@@ -1,19 +1,18 @@
 // 화재피해액 앱 중계 서버 (Cloudflare Workers)
 // - 공공 API 인증키는 여기(Workers 비밀값)에만 둔다. 앱(브라우저)에는 키가 없다.
-// - 정해진 공공 API 5개만 부른다(임의 주소를 대신 부르는 프록시가 아님).
+// - 정해진 외부 API 4개만 부른다(임의 주소를 대신 부르는 프록시가 아님).
 // - 주소·조회 내용은 기록(log)하지 않는다.
 // - AI는 쓰지 않는다(사진 등 자료를 AI 서비스로 보내지 않음).
 //
 // 비밀값(wrangler secret put …): JUSO_KEY(도로명주소 검색), DATA_GO_KR_KEY(공공데이터포털 '일반 인증키(Decoding)'),
-//   VWORLD_KEY(브이월드), APP_TOKEN(앱 설정에 넣는 접근코드),
+//   APP_TOKEN(앱 설정에 넣는 접근코드),
 //   NAVER_CLIENT_ID·NAVER_CLIENT_SECRET(네이버 쇼핑 검색, 선택)
-// 환경값(wrangler.toml [vars]): ALLOWED_ORIGINS(쉼표 구분, 예: https://내앱주소), VWORLD_DOMAIN(브이월드 키 발급 시 등록한 도메인)
+// 환경값(wrangler.toml [vars]): ALLOWED_ORIGINS(쉼표 구분, 예: https://내앱주소)
 
 const UPSTREAM = {
   juso: "https://business.juso.go.kr/addrlink/addrLinkApi.do",
   building: "https://apis.data.go.kr/1613000/BldRgstHubService",
   aptTrade: "https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade",
-  landPrice: "https://api.vworld.kr/ned/data/getIndvdLandPriceAttr",
   naverShop: "https://openapi.naver.com/v1/search/shop.json",
 };
 const TIMEOUT_MS = 12000;
@@ -36,13 +35,12 @@ export async function handle(request, env, fetchImpl) {
   const p = url.searchParams;
   const call = (u, opts) => timed(fetchImpl, u, opts);
   const routes = {
-    "/health": async () => ({ ok: true, keys: { juso: !!env.JUSO_KEY, dataGoKr: !!env.DATA_GO_KR_KEY, vworld: !!env.VWORLD_KEY, shop: !!(env.NAVER_CLIENT_ID && env.NAVER_CLIENT_SECRET) } }),
+    "/health": async () => ({ ok: true, keys: { juso: !!env.JUSO_KEY, dataGoKr: !!env.DATA_GO_KR_KEY, shop: !!(env.NAVER_CLIENT_ID && env.NAVER_CLIENT_SECRET) } }),
     "/shop": () => shop(p, env, call),
     "/address": () => address(p, env, call),
     "/building": () => building(p, env, call),
     "/units": () => units(p, env, call),
     "/trades": () => trades(p, env, call),
-    "/landprice": () => landPrice(p, env, call),
   };
   const route = routes[path];
   if (!route) return json({ error: "없는 기능입니다" }, 404, cors);
@@ -139,7 +137,6 @@ export function normalizeJuso(j) {
     sido: j.siNm ?? "", sgg: j.sggNm ?? "", emd: j.emdNm ?? "",
     admCd: adm, sigunguCd: adm.slice(0, 5), bjdongCd: adm.slice(5, 10),
     platGbCd: mt ? "1" : "0", bun: pad4(j.lnbrMnnm), ji: pad4(j.lnbrSlno),
-    pnu: adm.length === 10 ? `${adm}${mt ? "2" : "1"}${pad4(j.lnbrMnnm)}${pad4(j.lnbrSlno)}` : "",
   };
 }
 
@@ -220,20 +217,6 @@ async function trades(p, env, call) {
     out.raw = parseItemsXml(await call(u)).items[0] ?? null;
   }
   return out;
-}
-
-// ── 개별공시지가(브이월드) — 참고용 ──────────────────
-async function landPrice(p, env, call) {
-  const pnu = p.get("pnu");
-  need(digits(pnu, 19), "필지고유번호(PNU 19자리)가 필요합니다");
-  const u = new URL(UPSTREAM.landPrice);
-  u.search = new URLSearchParams({ key: keyOf(env, "VWORLD_KEY", "브이월드"), pnu, format: "json", numOfRows: "10", pageNo: "1", ...(env.VWORLD_DOMAIN ? { domain: env.VWORLD_DOMAIN } : {}) });
-  const d = JSON.parse(await call(u));
-  const f = d?.indvdLandPrices?.field ?? [];
-  const list = (Array.isArray(f) ? f : [f]).map((x) => ({ year: pick(x, "stdrYear"), month: pick(x, "stdrMt"), price: num(x.pblntfPclnd), date: pick(x, "pblntfDe") }))
-    .filter((x) => x.price != null).sort((a, b) => b.year.localeCompare(a.year));
-  if (!list.length && d?.indvdLandPrices?.resultCode) throw new Error(`공시지가: ${d.indvdLandPrices.resultMsg ?? d.indvdLandPrices.resultCode}`);
-  return { pnu, items: list };
 }
 
 // ── 네이버 쇼핑 검색 — 표에 없는 품목의 조사자 확인가 참고 ──

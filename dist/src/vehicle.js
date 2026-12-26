@@ -35,10 +35,10 @@ export function searchVehicles(list, query, type = null) {
 
 export const yearOf = (s) => { const m = /(19|20)\d\d/.exec(String(s ?? "")); return m ? Number(m[0]) : null; };
 
-// 시가표준액 = 기준가격 × 경과연수별 잔가율 (천원 미만 버림). 표의 마지막 연수를 넘으면 마지막 값.
-export function standardPrice(d, car, { year, atYear, business = false }) {
+// 시가표준액(자가용) = 기준가격 × 경과연수별 잔가율 (천원 미만 버림). 표의 마지막 연수를 넘으면 마지막 값.
+export function standardPrice(d, car, { year, atYear }) {
   if (!(year >= 1950) || !(atYear >= year)) return null;
-  const key = car.type === "이륜" ? "이륜" : business ? `영업${car.type}` : car.type === "승용" && car.foreign ? "승용외산" : car.type;
+  const key = car.type === "승용" && car.foreign ? "승용외산" : car.type;
   const table = d.rates[key];
   const age = atYear - year;
   const rate = table[Math.min(age, table.length - 1)];

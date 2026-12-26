@@ -7,7 +7,7 @@ import { mockFetch } from "../relay/mock.js";
 import { buildingCandidates, registerKeys, apartmentClass, elapsedFromApproval, pricePerM2, tradeMonths, exclusiveArea, houseTypeOf, structMatch, titleSummary, registerRows, syncPrefill, splitUnit, isAuto, autoNotes, unitQueries, matchUnits } from "../src/lookup.js";
 
 const rows = JSON.parse(readFileSync(new URL("../data/buildingUnitCost.json", import.meta.url), "utf8")).rows;
-const env = { DEV: true, JUSO_KEY: "k", DATA_GO_KR_KEY: "k", VWORLD_KEY: "k", APP_TOKEN: "tok" };
+const env = { DEV: true, JUSO_KEY: "k", DATA_GO_KR_KEY: "k", APP_TOKEN: "tok" };
 const ORIGIN = "http://localhost:5173";
 async function get(path, { e = env, origin = ORIGIN, token = "tok", f = mockFetch } = {}) {
   const r = await handle(new Request(`http://relay${path}`, { headers: { Origin: origin, ...(token ? { "X-App-Token": token } : {}) } }), e, f);
@@ -26,17 +26,16 @@ test("중계: 허용되지 않은 출처·잘못된 접근코드는 막음", asy
   assert.equal((await get("/health", { origin: "" })).status, 200, "PC 시험 모드는 주소창 호출 허용");
 });
 
-test("중계: 주소 검색 → 법정동코드·지번·PNU", async () => {
+test("중계: 주소 검색 → 법정동코드·지번", async () => {
   const { body } = await get("/address?q=" + encodeURIComponent("사하구 예시로 1"));
   const a = body.items[0];
-  assert.deepEqual([a.sigunguCd, a.bjdongCd, a.platGbCd, a.bun, a.ji, a.pnu, a.apt], ["26380", "10100", "0", "0100", "0002", "2638010100101000002", true]);
+  assert.deepEqual([a.sigunguCd, a.bjdongCd, a.platGbCd, a.bun, a.ji, a.apt], ["26380", "10100", "0", "0100", "0002", true]);
   assert.equal((await get("/address?q=a")).status, 400, "검색어 너무 짧음");
 });
 
-test("중계: 산 지번은 건축물대장 platGbCd=1, PNU 11번째 자리=2", () => {
+test("중계: 산 지번은 건축물대장 platGbCd=1", () => {
   const a = normalizeJuso({ admCd: "2638010100", mtYn: "1", lnbrMnnm: "7", lnbrSlno: "0" });
-  assert.equal(a.platGbCd, "1");
-  assert.equal(a.pnu, "2638010100200070000");
+  assert.deepEqual([a.platGbCd, a.bun, a.ji], ["1", "0007", "0000"]);
 });
 
 test("중계: 건축물대장 표제부 정규화, 전유면적", async () => {
@@ -62,11 +61,14 @@ test("중계: 공공데이터포털 게이트웨이 오류를 알아듣게 바�
 });
 
 test("중계: 인증키가 없으면 무엇이 없는지 알려 줌", async () => {
-  const r = await get("/landprice?pnu=2638010100101000002", { e: { ...env, VWORLD_KEY: "" } });
+  const r = await get("/building?sigunguCd=26380&bjdongCd=10100&platGbCd=0&bun=0100&ji=0002", { e: { ...env, DATA_GO_KR_KEY: "" } });
   assert.equal(r.status, 502);
-  assert.match(r.body.error, /브이월드 인증키가 없습니다/);
-  const ok = await get("/landprice?pnu=2638010100101000002");
-  assert.deepEqual(ok.body.items[0], { year: "2026", month: "01", price: 2350000, date: "2026-04-30" });
+  assert.match(r.body.error, /공공데이터포털 인증키가 없습니다/);
+});
+
+test("중계: 뺀 기능(공시지가)과 모르는 주소는 받지 않음", async () => {
+  for (const path of ["/landprice?pnu=2638010100101000002", "/nothing"]) assert.equal((await get(path)).status, 404, path);
+  assert.deepEqual(Object.keys((await get("/health")).body.keys), ["juso", "dataGoKr", "shop"]);
 });
 
 test("변환: 아파트 층수 구분", () => {

@@ -26,8 +26,7 @@ test("시가표준액: 기준가격 × 잔가율, 천원 미만 버림", () => {
   assert.equal(standardPrice(d, car, { year: 2026, atYear: 2026 }).rate, 0.826, "1년 미만");
   assert.equal(standardPrice(d, car, { year: 1990, atYear: 2026 }).rate, 0.05, "20년 넘으면 마지막 값");
   assert.equal(standardPrice(d, { ...car, foreign: true }, { year: 2022, atYear: 2026 }).rate, 0.412, "외산 승용");
-  assert.equal(standardPrice(d, car, { year: 2022, atYear: 2026, business: true }).rate, 0.1, "영업용 승용");
-  assert.equal(standardPrice(d, { type: "이륜", base: 3500 }, { year: 2024, atYear: 2026, business: true }).rate, 0.455, "이륜은 용도 구분 없음");
+  assert.equal(standardPrice(d, { type: "이륜", base: 3500 }, { year: 2024, atYear: 2026 }).rate, 0.455, "이륜");
   assert.equal(standardPrice(d, car, { year: 2027, atYear: 2026 }), null, "화재 연도보다 뒤");
   assert.equal(standardPrice(d, car, { year: null, atYear: 2026 }), null);
 });

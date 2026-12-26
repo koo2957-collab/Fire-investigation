@@ -6,13 +6,10 @@ compatibility_date = "2026-01-01"
 [vars]
 # 앱을 올린 주소(https://…)를 쉼표로 구분해 넣는다. 다른 사이트에서는 이 중계 서버를 쓸 수 없다.
 ALLOWED_ORIGINS = "https://koo2957-collab.github.io"
-# 브이월드 인증키 발급 때 등록한 서비스 URL(도메인)
-VWORLD_DOMAIN = ""
 
 # 인증키는 여기 적지 말고 비밀값으로 넣는다:
 #   npx wrangler secret put JUSO_KEY        (도로명주소 검색 API 승인키)
 #   npx wrangler secret put DATA_GO_KR_KEY  (공공데이터포털 일반 인증키 — Decoding)
-#   npx wrangler secret put VWORLD_KEY      (브이월드 인증키)
 #   npx wrangler secret put APP_TOKEN       (앱 설정 화면에 넣을 접근코드, 아무 긴 문자열)
 #   npx wrangler secret put NAVER_CLIENT_ID     (네이버 쇼핑 검색, 선택)
 #   npx wrangler secret put NAVER_CLIENT_SECRET

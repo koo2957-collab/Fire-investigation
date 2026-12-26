@@ -32,7 +32,6 @@ export const deleteCase = async (id) => { await tx("readwrite", (s) => s.delete(
 
 // 사진: { id, caseId, itemId, blob(JPEG), w, h, takenAt } — 기기에만 둔다(백업 파일에도 넣지 않음)
 export const putPhoto = (p) => tx("readwrite", (s) => s.put(p), PHOTOS);
-export const getPhoto = (id) => tx("readonly", (s) => s.get(id), PHOTOS);
 export const casePhotos = async (caseId) => (await tx("readonly", (s) => s.index("caseId").getAll(caseId), PHOTOS)) ?? [];
 export const deletePhoto = (id) => tx("readwrite", (s) => s.delete(id), PHOTOS);
 export async function deletePhotos(match, caseId) {
