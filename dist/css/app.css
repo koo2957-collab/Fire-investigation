@@ -90,8 +90,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--ink); outli
 .linkbtn { background: none; border: 0; padding: 0 8px; min-height: 44px; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
 .casedel { align-self: center; font-weight: 500; font-size: 14.5px; color: var(--danger); }
 .entry h2 { overflow-wrap: anywhere; }
-.entry th { white-space: nowrap; vertical-align: top; }
-.entry td { overflow-wrap: anywhere; }
+.entry .sum { table-layout: fixed; } /* 글이 길어도 표가 넓어지지 않고 칸 안에서 줄을 바꾼다 */
+.entry .sum th { width: 38%; vertical-align: top; word-break: keep-all; overflow-wrap: anywhere; }
+.entry .sum td { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 .cases button.row { font: inherit; color: inherit; cursor: pointer; }
 .tick { flex: none; width: 24px; height: 24px; border: 2px solid #c5c8ce; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
 .row[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }

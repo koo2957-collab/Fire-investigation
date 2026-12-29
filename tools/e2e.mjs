@@ -467,6 +467,14 @@ try {
   expect("입력용 요약표: 냉장고 입력값·근거·합계, 화면 폭 안", r.hash.endsWith("/entry") && r.text.includes("[4] 가재도구 · 냉장고") && r.text.includes("재구입비(1개) 2,179 천원") && r.text.includes("경과연수 3 년") && r.text.includes("손해율 100%") && r.text.includes("잔가율 60%") && r.text.includes("피해액 1,307천원") && r.text.includes("총 피해액") && !/undefined|null|NaN/.test(r.text) && r.wide, r.text.slice(0, 1500));
   expect("조사서·요약표 오른쪽 위 ✕ → 첫 화면 목록", r.x1 === "#/" && r.x2 === "#/", JSON.stringify([r.x1, r.x2]));
   await shot("23-entry");
+  r = await ev(`const st = await import("/src/store.js"); const back = location.hash; const c = structuredClone(await st.getCase(back.split("/")[2])); c.id = "long1";
+    for (const it of c.items) { it.source = "제조사 누리집과 온라인 판매가를 함께 확인하여 같은 규격의 새 제품 가격으로 정함 ".repeat(4) + "https://example.com/" + "abcdefghij".repeat(12); it.priceSourceType = "견적서와 거래명세서를 대조하여 확인한 금액 ".repeat(4); }
+    await st.putCase(c); location.hash = "#/case/long1/entry"; await T.sleep(500);
+    const cards = [...document.querySelectorAll(".entry")]; const out = cards.filter((s) => s.scrollWidth > s.clientWidth || s.querySelector("table").getBoundingClientRect().right > s.getBoundingClientRect().right + 1).length;
+    return { n: cards.length, out, wide: document.documentElement.scrollWidth <= innerWidth, shown: document.querySelector("main").innerText.includes("abcdefghij"), back };`);
+  expect("입력용 요약표: 글이 길어도 넓어지지 않고 칸 안에서 줄바꿈", r.n > 1 && r.out === 0 && r.wide && r.shown, JSON.stringify(r));
+  await shot("23-entry-long");
+  await ev(`const st = await import("/src/store.js"); await st.deleteCase("long1"); location.hash = ${JSON.stringify(r.back)}; await T.sleep(400);`);
   await ev(`await T.step("done"); window.scrollTo(0, 99999); await T.sleep(200);`);
   await shot("24-done-bottom");
   r = await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "del1", name: "결과에서 지울 사건", items: [], cats: [] }); location.hash = "#/case/del1/s/done"; await T.sleep(500);
