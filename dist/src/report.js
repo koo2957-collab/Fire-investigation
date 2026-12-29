@@ -215,8 +215,8 @@ export function explain(it, r, D) {
   // 가재도구 간이평가 기준액
   if (r.basis) {
     const b = r.basis;
-    const lb = (x) => x.label.replace(/\(\d+평\)/g, "").replace(/ 이상~/g, "~").replace(/([\d.]+)(㎡|만원|인)~([\d.]+)\2/g, "$1~$3$2");
-    lines.push(`기준액 구간(금액은 위 표): 주택종류 ${lb(b.houseType)}, 주택면적 ${lb(b.area)}, 거주인원 ${lb(b.persons)}, ㎡당 주택가격 ${lb(b.price)}`);
+    const lb = (x) => x.label.replace(/\(\d+평\)|\([^)]* 등\)/g, "").replace(/ 이상~/g, "~").replace(/([\d.]+)(㎡|만원|인)~([\d.]+)\2/g, "$1~$3$2");
+    lines.push(`기준액 구간: 주택종류 ${lb(b.houseType)}, 주택면적 ${lb(b.area)}, 거주인원 ${lb(b.persons)}, ㎡당 주택가격 ${lb(b.price)}`);
   }
 
   lines.push(`피해액 = ${r.formula}`);
