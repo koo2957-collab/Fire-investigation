@@ -42,6 +42,22 @@ const once = (fn) => async (e) => {
   b.disabled = true;
   try { await fn(); } catch (err) { b.disabled = false; toast(`저장하지 못했습니다: ${err.message}`); }
 };
+// 검색칸에 글자를 넣다가(자판이 조합 중) 목록을 누르면, 자판이 닫히며 브라우저가 화면을 검색칸 쪽으로 되돌린다.
+// 손을 뗄 때는 다른 줄이 그 자리에 와 있어 클릭이 사라지므로, 손가락이 움직이지 않았으면 처음 누른 단추를 누른 것으로 한다.
+let pressed = null;
+document.addEventListener("pointerdown", (e) => {
+  const typing = document.activeElement?.matches("input, textarea");
+  pressed = typing && e.isPrimary ? { el: e.target.closest("button, a, summary"), x: e.clientX, y: e.clientY } : null;
+}, true);
+document.addEventListener("pointercancel", () => { pressed = null; }, true); // 목록을 밀어 넘긴 것
+document.addEventListener("click", (e) => {
+  if (!e.isTrusted || !pressed) return;
+  const { el, x, y } = pressed;
+  pressed = null;
+  if (!el || !e.detail || el.contains(e.target) || Math.hypot(e.clientX - x, e.clientY - y) > 10) return; // detail 0: 자판 Enter로 누른 것
+  e.preventDefault(); e.stopPropagation();
+  el.click();
+}, true);
 const disclaimer = () => h("p", { class: "disclaimer" },
   "참고용 계산입니다. 공식 산정은 국가화재정보시스템과 매뉴얼 원문으로 확인하세요. 기준: 2026 화재피해액 산정매뉴얼");
 
@@ -965,8 +981,7 @@ function viewReport(c) {
   mount(
     topbar("화재피해 조사서", { hash: stepHash(c, "done"), label: "결과" }, closeX()),
     h("div", { class: "report-bar no-print" },
-      h("button", { class: "btn primary", onclick: () => window.print() }, "인쇄 · PDF 저장"),
-      h("small", { class: "hint" }, "휴대폰: 인쇄 → 프린터에서 'PDF로 저장'을 고르면 PDF 파일이 됩니다.")),
+      h("button", { class: "btn primary", onclick: () => window.print() }, "인쇄 · PDF 저장")),
     paper);
   $app.classList.add("wide");
   draw();
@@ -997,7 +1012,7 @@ function renderReport(rep) {
       h("h2", {}, "■ [9] 잔존물 제거비"),
       h("table", { class: "rt" }, h("tbody", {},
         h("tr", {}, h("th", { rowspan: 2 }, "잔존물 제거"), h("th", {}, "산정대상 피해액"), h("td", { class: "num" }, `${fmt(rep.debris.base)}천원`), h("td", { class: "left" }, rep.debris.process)),
-        h("tr", {}, h("th", {}, "잔존물 제거비용 (산정대상 피해액×10%)"), h("td", { class: "num" }, `${fmt(rep.debris.amount)}천원`), h("td", { class: "left" }, `${fmt(rep.debris.base)} × 10% = ${fmt(rep.debris.amount)}천원`)))),
+        h("tr", {}, h("th", {}, "잔존물 제거비용 (×10%)"), h("td", { class: "num" }, `${fmt(rep.debris.amount)}천원`), h("td", { class: "left" }, `${fmt(rep.debris.base)} × 10% = ${fmt(rep.debris.amount)}천원`)))),
       rep.debris.excludedNote ? h("p", { class: "rexp" }, `※ ${rep.debris.excludedNote}`) : null),
     h("section", { class: "rsec" },
       h("h2", {}, "■ [10] 총 피해액 (피해액 + 잔존물 제거비)"),
@@ -1009,7 +1024,7 @@ function renderReport(rep) {
       rep.notes.map((x) => h("p", {}, `※ ${x}`)),
       h("p", {}, "별첨 : 산정근거로 활용한 회계장부 등 관계서류"),
       h("p", { class: "sign" }, `작성일 ${today_}     작성자 ${rep.info.find(([k]) => k === "조사자")?.[1] ?? "____________"}  (서명)`),
-      h("p", { class: "muted" }, "이 조사서는 화재피해액 산정 보조 프로그램으로 계산한 참고 자료입니다. 2026 화재피해액 산정매뉴얼 기준이며, 국가화재정보시스템 산정 결과와 대조하십시오.")),
+      h("p", { class: "muted" }, "※ 2026 화재피해액 산정매뉴얼 기준 보조 프로그램 계산값(참고용). 국가화재정보시스템 결과와 대조 요망.")),
     h("section", { class: "rsec page-break" },
       h("h2", {}, "■ 국가화재정보시스템 입력 참고용 요약표"),
       h("table", { class: "rt" },

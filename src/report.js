@@ -83,7 +83,7 @@ export const SECTIONS = [
     }],
   },
   {
-    no: 2, title: "부대설비 및 구축물 피해산정", formula: "단위당 표준단가×피해단위×[1-(0.8×경과연수/내용연수)]×손해율, 또는 신축단가×소실면적×설비종류별 재설비 비율×[1-(0.8×경과연수/내용연수)]×손해율", cats: ["facility", "structure"],
+    no: 2, title: "부대설비 및 구축물 피해산정", formula: "(단위당 표준단가×피해단위 또는 신축단가×소실면적×재설비비율)×[1-(0.8×경과연수/내용연수)]×손해율", cats: ["facility", "structure"],
     tables: [{
       head: [["구분", "설비종류", "소실면적 또는 소실단위", "단가(단위당 천원)", "재설비비(천원)", "경과연수", "내용연수", "잔가율(%)", "손해율(%)", "피해액(천원)"]],
       row: (it, r, mixed) => {
@@ -110,7 +110,7 @@ export const SECTIONS = [
       },
       {
         subtitle: "간이평가 피해산정",
-        formula: "[(주택종류별·상태별 기준액×가중치)+(주택면적별 기준액×가중치)+(거주인원별 기준액×가중치)+(주택가격(㎡당)별 기준액×가중치)]×손해율",
+        formula: "(주택종류·주택면적·거주인원·㎡당 주택가격별 기준액×가중치의 합)×손해율",
         filter: (it) => it.method === "simple",
         head: [
           [{ t: "구분", rs: 2 }, { t: "주택종류", cs: 2 }, { t: "주택면적", cs: 2 }, { t: "거주인원", cs: 2 }, { t: "주택가격(㎡당)", cs: 2 }, { t: "손해율(%)", rs: 2 }, { t: "피해액(천원)", rs: 2 }],
@@ -125,19 +125,19 @@ export const SECTIONS = [
     ],
   },
   {
-    no: 5, title: "집기비품, 기계장치, 공구·기구 피해산정", formula: "재구입비×[1-(0.9×경과연수/내용연수)]×손해율, 또는 ㎡당 표준단가×소실면적×[1-(0.9×경과연수/내용연수)]×손해율",
+    no: 5, title: "집기비품, 기계장치, 공구·기구 피해산정", formula: "(재구입비 또는 ㎡당 표준단가×소실면적)×[1-(0.9×경과연수/내용연수)]×손해율",
     cats: ["furniture", "machinery", "tools"],
     tables: [{ head: [goodsHead], row: (it, r, mixed) => goodsRow(it, r, mixed) }],
   },
   {
-    no: 6, title: "차량 및 운반구 피해산정", formula: "시중매매가격(중고 '중' 가격)×손해율, 수리 가능하면 수리비(감가 없음)", cats: ["vehicle", "otherTransport"],
+    no: 6, title: "차량 및 운반구 피해산정", formula: "시중매매가(중고 '중' 가격)×손해율, 수리 가능 시 수리비(감가 없음)", cats: ["vehicle", "otherTransport"],
     tables: [{
       head: [["구분", "품명", "형식", "가격(천원)", "수량", "생산연도", "손해율(%)", "피해액(천원)"]],
       row: (it, r, mixed) => [kindCell(it, mixed), nameOf(it), it.spec ?? "", n(roundHalfUp(baseOf(it) ?? 0, 2)), n(qtyOf(it)), it.year ?? "", n(lossShown(it, r)), n(r.amount)],
     }],
   },
   {
-    no: 7, title: "재고자산/예술품 및 귀중품/동물 및 식물의 피해산정", formula: "재고자산의 피해액=회계장부상의 구입가액×손해율, 또는 연간매출액÷재고자산회전율×손해율",
+    no: 7, title: "재고자산/예술품 및 귀중품/동물 및 식물의 피해산정", formula: "재고자산: (장부상 구입가액 또는 연간매출액÷재고자산회전율)×손해율",
     cats: ["inventory", "artwork", "valuables", "animalPlant"],
     tables: [{
       head: [["구분", "품명", "연간매출액(천원)", "재고자산회전율", "가격(천원)", "손해율(%)", "수량", "피해액(천원)"]],
@@ -145,7 +145,7 @@ export const SECTIONS = [
     }],
   },
   {
-    no: 8, title: "기타 피해산정", formula: "재구입비×[1-(0.9×경과연수/내용연수)]×손해율 (기타 물품별 피해산정 방식을 적용)", cats: ["other", "forest"],
+    no: 8, title: "기타 피해산정", formula: "재구입비×[1-(0.9×경과연수/내용연수)]×손해율 (물품별 방식 준용)", cats: ["other", "forest"],
     tables: [{
       head: [["구분", "품명", "규격·형식", "단가(단위당 천원)", "재구입비(천원)", "수량", "경과연수", "내용연수", "잔가율(%)", "손해율(%)", "피해액(천원)"]],
       row: (it, r, mixed) => {
@@ -165,7 +165,7 @@ export function explain(it, r, D) {
   const fr = FINAL_RESIDUAL[it.category];
 
   if (it.source) lines.push(`단가 근거: ${it.source}`);
-  if (it.priceSourceType) lines.push(`${it.category === "vehicle" ? "시세 근거" : `${newCostName(it.category)} 근거 종류`}: ${it.priceSourceType}${it.priceDate ? ` (조회일 ${it.priceDate})` : ""}`);
+  if (it.priceSourceType) lines.push(`${it.category === "vehicle" ? "시세 근거" : `${newCostName(it.category)} 근거`}: ${it.priceSourceType}${it.priceDate ? ` (${it.priceDate} 조회)` : ""}`);
   if (key === "vehicle:market" && isTaxPrice(it)) lines.push(`${TAX_NOTE}: ${it.vref.text}`);
   if (it.photoIds?.length) lines.push(`현장사진 ${it.photoIds.length}장(조사 기기 보관)`);
   if (it.lifeSource) lines.push(`내용연수 근거: ${it.lifeSource}`);
@@ -178,10 +178,12 @@ export function explain(it, r, D) {
   const q = Array.isArray(it.quotes) ? it.quotes.filter((x) => x != null) : [];
   if (q.length) lines.push(`수리비 견적 ${q.length}건(${q.map((x) => n(x)).join(", ")}천원) 평균 ${n(repairBase(it), 2)}천원`);
   if (it.method === "repair" && it.replacementCost != null) lines.push(`감가 여부: ${newCostName(it.category)} ${n(it.replacementCost)}천원의 20%인 ${n(it.replacementCost * 0.2, 2)}천원과 비교`);
-  if (it.method === "repair" && it.sideCost) lines.push(`견적 중 해체·재조립·검사·운반비 ${n(it.sideCost)}천원은 감가 여부(재구입비의 20%)를 따질 때 제외`);
+  if (it.method === "repair" && it.sideCost) lines.push(`해체·재조립·검사·운반비 ${n(it.sideCost)}천원은 감가 여부(20%) 비교에서 제외`);
   if (it.salvage && it.category === "inventory") lines.push(`남은 물건의 환입금액 ${n(it.salvage)}천원을 피해액에서 공제`);
   if (it.elapsedNote && it.elapsed != null) lines.push(`경과연수 ${yr(it.elapsed)}년: ${it.elapsedNote}`);
-  for (const x of [...(it.refNotes ?? []), ...autoNotes(it)]) lines.push(`근거: ${x}`);
+  // 경과연수를 건축물대장으로 채웠으면 위 경과연수 줄과 상단 '건축물 현황'에 이미 있으므로 되풀이하지 않는다
+  const dup = it.elapsedNote && it.elapsed != null ? it.auto?.elapsed?.note : null;
+  for (const x of [...(it.refNotes ?? []), ...autoNotes(it).filter((x) => x !== dup)]) lines.push(`근거: ${x}`);
 
   // 잔가율
   if (it.residualRateOverride != null) {
@@ -189,15 +191,15 @@ export function explain(it, r, D) {
     for (const p of it.compositeParts ?? [])
       lines.push(`  - ${p.name || "부분"} ${n(p.area)}㎡: 1-(0.8×${n(p.elapsed)}/${n(p.life)}) = ${n(p.rate)}%`);
   } else if (key === "building:demolition") {
-    lines.push(`잔가율 = 0.2 + 0.8 × 잔여내용연수 ${n(it.remainingLife)}/내용연수 ${n(it.life)} = ${n(r.residualRate)}% (철거 예정 건물)`);
+    lines.push(`잔가율 = 0.2+0.8×(잔여내용연수 ${n(it.remainingLife)}/내용연수 ${n(it.life)}) = ${n(r.residualRate)}% (철거예정)`);
   } else if (/lumpSum/.test(it.method) || key === "furniture:simple") {
     lines.push(`잔가율: 일괄 ${n(r.residualRate)}% 적용(품목별 구입시기 확인 곤란)`);
   } else if (r.residualRate != null && fr != null && it.elapsed != null && it.life > 0) {
     const k = roundHalfUp(1 - fr, 1);
     const raw = 1 - (1 - fr) * (it.elapsed / it.life);
     lines.push(raw < fr
-      ? `잔가율: 1-(${k}×${yr(it.elapsed)}/${n(it.life)}) = ${n(raw * 100, 2)}%가 최종잔가율 ${n(fr * 100)}%보다 낮아 ${n(fr * 100)}% 적용`
-      : `잔가율 = 1-(${k}×${yr(it.elapsed)}/${n(it.life)}) = ${n(r.residualRate)}% (소수점 셋째 자리에서 반올림)`);
+      ? `잔가율: 1-(${k}×${yr(it.elapsed)}/${n(it.life)}) = ${n(raw * 100, 2)}% → 최종잔가율 ${n(fr * 100)}% 적용`
+      : `잔가율 = 1-(${k}×${yr(it.elapsed)}/${n(it.life)}) = ${n(r.residualRate)}%`);
   } else if (r.residualRate == null && /수리비/.test(r.formula) && /감가 없음/.test(r.formula)) {
     // 엔진 산식에 이미 '감가 없음' 사유가 들어 있음
   }
@@ -213,7 +215,8 @@ export function explain(it, r, D) {
   // 가재도구 간이평가 기준액
   if (r.basis) {
     const b = r.basis;
-    lines.push(`기준액: 주택종류별·상태별 ${b.houseType.label} ${n(b.houseType.value)}천원, 주택면적별 ${b.area.label} ${n(b.area.value)}천원, 거주인원별 ${b.persons.label} ${n(b.persons.value)}천원, 주택가격(㎡당)별 ${b.price.label} ${n(b.price.value)}천원`);
+    const lb = (x) => x.label.replace(/\(\d+평\)/g, "").replace(/ 이상~/g, "~").replace(/([\d.]+)(㎡|만원|인)~([\d.]+)\2/g, "$1~$3$2");
+    lines.push(`기준액 구간(금액은 위 표): 주택종류 ${lb(b.houseType)}, 주택면적 ${lb(b.area)}, 거주인원 ${lb(b.persons)}, ㎡당 주택가격 ${lb(b.price)}`);
   }
 
   lines.push(`피해액 = ${r.formula}`);
@@ -260,7 +263,7 @@ export function buildReport(c, entries, sum, D, { incomplete = 0 } = {}) {
   const debrisProcess = inc.length ? `${inc.map(label).join(" + ")} = ${n(sum.debrisBase)}천원` : "산정대상 피해액 없음";
   const debris = {
     base: sum.debrisBase, amount: sum.debris, process: debrisProcess,
-    excludedNote: exc.length ? `${exc.map(label).join(", ")}천원은 잔존물 제거비 산정대상에서 제외(2026 매뉴얼: 예술품·귀중품 등)` : null,
+    excludedNote: exc.length ? `${exc.map(label).join(", ")}천원은 잔존물 제거비 산정에서 제외(예술품·귀중품)` : null,
   };
 
   // [10] 총 피해액
@@ -268,11 +271,13 @@ export function buildReport(c, entries, sum, D, { incomplete = 0 } = {}) {
   const mvInc = Object.entries(byCat).filter(([k]) => !realEstateCats.has(k) && !excluded.has(k));
   const mvExcSum = exc.filter(([k]) => !realEstateCats.has(k)).reduce((a, [, v]) => a + v, 0);
   const mvIncSum = mvInc.reduce((a, [, v]) => a + v, 0);
+  // 대상이 하나면 '(건물 100) × 1.1 = 100 × 1.1'처럼 같은 값을 되풀이하지 않는다
+  const x11 = (cats, v) => (cats.length > 1 ? `(${cats.map(label).join(" + ")}) × 1.1 = ${n(v)} × 1.1` : `${label(cats[0])} × 1.1`);
   const total = {
     realEstate: sum.realEstate, movable: sum.movable, total: sum.total,
     process: [
-      reCats.length ? `부동산 = (${reCats.map(label).join(" + ")}) × 1.1 = ${n(sum.realEstateSubtotal)} × 1.1 = ${n(sum.realEstate)}천원 (피해액 + 잔존물 제거비)` : "부동산 피해 없음",
-      mvInc.length || mvExcSum ? `동산 = ${mvInc.length ? `(${mvInc.map(label).join(" + ")}) × 1.1 = ${n(mvIncSum)} × 1.1` : ""}${mvExcSum ? `${mvInc.length ? " + " : ""}제외 대상 ${n(mvExcSum)}` : ""} = ${n(sum.movable)}천원` : "동산 피해 없음",
+      reCats.length ? `부동산 = ${x11(reCats, sum.realEstateSubtotal)} = ${n(sum.realEstate)}천원` : "부동산 피해 없음",
+      mvInc.length || mvExcSum ? `동산 = ${mvInc.length ? x11(mvInc, mvIncSum) : ""}${mvExcSum ? `${mvInc.length ? " + " : ""}제외 대상 ${n(mvExcSum)}` : ""} = ${n(sum.movable)}천원` : "동산 피해 없음",
       `총 피해액 = 부동산 ${n(sum.realEstate)} + 동산 ${n(sum.movable)} = ${n(sum.total)}천원`,
     ],
   };
@@ -295,8 +300,8 @@ export function buildReport(c, entries, sum, D, { incomplete = 0 } = {}) {
     sections, debris, total,
     summary: { head: summaryHead, rows: summaryRows, totals: [["피해액 합계", sum.subtotal], ["잔존물 제거비", sum.debris], ["부동산", sum.realEstate], ["동산", sum.movable], ["총 피해액", sum.total]] },
     notes: [
-      "모든 피해액은 천원 단위로 소수점 첫째 자리에서 반올림함.",
-      ...(incomplete ? [`입력이 끝나지 않은 항목 ${incomplete}건은 이 조사서에서 빠졌음.`] : []),
+      "피해액은 천원 단위(소수점 첫째 자리 반올림), 잔가율은 소수점 셋째 자리에서 반올림함.",
+      ...(incomplete ? [`입력 미완료 항목 ${incomplete}건은 제외함.`] : []),
     ],
   };
 }
@@ -313,7 +318,7 @@ function siteInfo(site) {
   if (!site) return [];
   const out = [];
   const t = site.titles?.[site.titleIdx ?? 0];
-  if (t) out.push(["건축물 현황", `${titleSummary(t)} (건축물대장, ${kstStamp(site.fetchedAt).slice(0, 10)} 조회)`]);
+  if (t) out.push(["건축물 현황", `${titleSummary(t)} (건축물대장 ${kstStamp(site.fetchedAt).slice(0, 10)})`]);
   if (site.unit?.area) out.push(["전유면적", `${site.unit.dongNm ?? ""} ${site.unit.hoNm} ${n(site.unit.area)}㎡`.trim()]);
   return out;
 }

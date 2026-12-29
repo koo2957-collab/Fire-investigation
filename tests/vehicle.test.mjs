@@ -41,7 +41,7 @@ test("연도 읽기·단위 실수 확인", () => {
 test("조사서: 차량은 '시세 근거'로 적고 시가표준액 참고는 넣지 않음", () => {
   const it = { category: "vehicle", method: "market", price: 7000, lossRate: 100, priceSourceType: "보험개발원 차량기준가액", priceDate: "2026-12-25", vref: { amount: 5217, text: "시가표준액" } };
   const lines = explain(it, { amount: 7000, formula: "" }, {}).join("\n");
-  assert.match(lines, /시세 근거: 보험개발원 차량기준가액 \(조회일 2026-12-25\)/);
+  assert.match(lines, /시세 근거: 보험개발원 차량기준가액 \(2026-12-25 조회\)/);
   assert.doesNotMatch(lines, /재구입비 근거|시가표준액/);
 });
 

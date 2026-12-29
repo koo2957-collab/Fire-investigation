@@ -371,7 +371,7 @@ try {
   expect("가재도구: 주택가격 511·면적 84.97·아파트 자동 입력", r.startsWith("511 | 84.97 | 아파트") && r.includes("천원"), r);
   await ev(`await T.finish(); location.hash = T.base() + "/report"; await T.sleep(700);`);
   r = await ev(`return document.querySelector(".paper").innerText;`);
-  expect("조사서: 건축물 현황·근거(건축물대장·실거래가), 공시지가 없음", r.includes("건축물 현황") && r.includes("근거: 건축물대장") && r.includes("근거: 주택가격 ㎡당 511만원") && !r.includes("공시지가"), r.slice(0, 600));
+  expect("조사서: 건축물 현황·근거(건축물대장·실거래가), 같은 대장 내용 되풀이 없음, 공시지가 없음", r.includes("건축물 현황") && r.includes("건축물대장 사용승인일") && !r.includes("근거: 건축물대장") && r.includes("근거: 주택가격 ㎡당 511만원") && !r.includes("공시지가"), r.slice(0, 600));
   await shot("17-report-site");
 
   // ── 5단계 시가조사표·현장사진·쇼핑 검색 (모의 쇼핑 응답, AI 없음) ──
@@ -410,7 +410,7 @@ try {
   expect("조사자 확인가 적용: 2,020천원·근거 조사자 확인가·내용연수 6", r.startsWith("2020 | 조사자 확인가 | 📖 조사자 확인가 2,020천원 — 네이버 쇼핑") && r.includes("| 6 |"), r);
   await ev(`await T.finish(); location.hash = T.base() + "/report"; await T.sleep(700);`);
   r = await ev(`return document.querySelector(".paper").innerText;`);
-  expect("조사서: 재구입비 근거 종류·조회일·현장사진 장수·조사자 확인가, AI 문구 없음", r.includes("재구입비 근거 종류: 시가조사표 (조회일") && r.includes("현장사진 1장") && r.includes("재구입비 근거 종류: 조사자 확인가") && !/AI|사진 식별/.test(r), r.slice(r.indexOf("가재도구"), r.indexOf("가재도구") + 900));
+  expect("조사서: 재구입비 근거 종류·조회일·현장사진 장수·조사자 확인가, AI 문구 없음", /재구입비 근거: 시가조사표 \(\d{4}-\d\d-\d\d 조회\)/.test(r) && r.includes("현장사진 1장") && r.includes("재구입비 근거: 조사자 확인가") && !/AI|사진 식별/.test(r), r.slice(r.indexOf("가재도구"), r.indexOf("가재도구") + 900));
   await shot("20-report-photo");
 
   // 현장사진: 결과 화면 표시 → 모아보기 → 크게 보기(한국시간·저장) → 항목으로 이동 → 확인 화면에서도 보임
@@ -450,7 +450,7 @@ try {
   r = await ev(`const st = await import("/src/store.js"); const id = (await st.getCase("car1")).items[0].id; location.hash = "#/case/car1/item/" + id + "/price"; await T.sleep(400);
     await T.type("시중매매가", "750"); const warn = document.querySelector(".vbox").innerText; await T.type("시중매매가", "7500"); await T.click("보험개발원 차량기준가액"); await T.sleep(200); await T.page("check"); const check = document.querySelector("main").innerText.replace(/\\s+/g, " ");
     location.hash = "#/case/car1/entry"; await T.sleep(400); const entry = document.querySelector("main").innerText.replace(/\\s+/g, " "); location.hash = "#/case/car1/report"; await T.sleep(600); return { warn, check, entry, paper: document.querySelector(".paper").innerText };`);
-  expect("시세로 고치면 표시가 사라지고 근거가 남음, 단위 실수 안내", r.warn.includes("천원 단위가 맞는지") && r.check.includes("7,500") && ![r.check, r.entry, r.paper].some((x) => x.includes("시세 확인 필요")) && r.entry.includes("시세 근거 보험개발원 차량기준가액") && r.paper.includes("시세 근거: 보험개발원 차량기준가액 (조회일"), JSON.stringify(r).slice(0, 1500));
+  expect("시세로 고치면 표시가 사라지고 근거가 남음, 단위 실수 안내", r.warn.includes("천원 단위가 맞는지") && r.check.includes("7,500") && ![r.check, r.entry, r.paper].some((x) => x.includes("시세 확인 필요")) && r.entry.includes("시세 근거 보험개발원 차량기준가액") && /시세 근거: 보험개발원 차량기준가액 \(\d{4}-\d\d-\d\d 조회\)/.test(r.paper), JSON.stringify(r).slice(0, 1500));
   // 목록에 없는 차: 자세히 찾기 + 직접 넣은 금액은 물어보고 바꿈
   r = await ev(`const st = await import("/src/store.js"); const id = (await st.getCase("car1")).items[0].id; location.hash = "#/case/car1/item/" + id + "/car"; await T.sleep(400); await T.click("다시 고르기"); await T.sleep(300); await T.click("형식 번호로 찾기"); await T.sleep(100);
     const s = document.querySelector(".vsheet .search"); s.value = "2022 모닝 프레스티지"; s.dispatchEvent(new Event("input", { bubbles: true })); await T.sleep(300); [...document.querySelectorAll(".vsheet .row")].find((x) => x.innerText.includes("2022년형기아모닝가솔린1.0프레스티지A/T")).click(); await T.sleep(200);
@@ -488,9 +488,9 @@ try {
   expect("건축물대장 오류: 저절로 한 번 더, 안내와 큰 [다시 조회] 단추가 바로 보임", r.n === 2 && r.seen && r.wide && r.count === 1 && r.label === "🔄 다시 조회" && r.text.includes("건축물대장 정보를 가져오지 못했습니다") && r.text.includes("다시 조회해 보세요") && r.text.includes("511만원"), JSON.stringify(r));
   await shot("30-site-fail");
   r = await ev(`FAIL.building = 1; await T.click("다시 조회"); await T.sleep(2600); const text = document.querySelector(".card.site").innerText; const fail = !!document.querySelector(".site-fail"); const plain = T.btn("다시 조회", document.querySelector(".card.site")).checkVisibility();
-    await T.click("건축물대장 보기"); await T.sleep(200); return { n: FN.building, text, fail, plain, reg: document.querySelector(".sheet .register").innerText.replace(/\\s+/g, " "), links: [...document.querySelectorAll(".sheet a")].map((a) => a.href).join(" ") };`);
+    await T.click("건축물대장 보기"); await T.sleep(200); return { n: FN.building, text, fail, plain, reg: document.querySelector(".sheet .register").innerText.replace(/\\s+/g, " "), links: [...document.querySelectorAll(".sheet a")].map((a) => a.href).join(" "), fits: (() => { const sb = document.querySelector(".sheet .sheet-body"); const reg = document.querySelector(".sheet .register"); return sb.scrollWidth <= sb.clientWidth && reg.getBoundingClientRect().right <= sb.getBoundingClientRect().right + 1; })() };`);
   expect("다시 조회 → 채워지고 안내 사라짐, [다시 조회] 단추는 그대로 보임", r.n === 4 && !r.fail && r.plain && r.text.includes("경과연수 16년"), JSON.stringify(r));
-  expect("건축물대장 보기: 표제부 내용과 공식 열람 사이트", r.reg.includes("철근콘크리트구조") && r.reg.includes("12,450.6㎡") && r.reg.includes("2010-03-15") && r.links.includes("gov.kr") && r.links.includes("eais.go.kr"), JSON.stringify(r));
+  expect("건축물대장 보기: 표제부 내용과 공식 열람 사이트, 좌우로 밀지 않고 한 화면 폭에 들어감", r.fits && r.reg.includes("철근콘크리트구조") && r.reg.includes("12,450.6㎡") && r.reg.includes("2010-03-15") && r.links.includes("gov.kr") && r.links.includes("eais.go.kr"), JSON.stringify(r));
   await shot("31-register");
   r = await ev(`history.back(); await T.sleep(400); location.hash = "#/case/fail1/s/info"; await T.sleep(400); FAIL.building = 9; FAIL.trades = 9; await T.click("다시 조회", document.querySelector(".card.site")); await T.sleep(1800); const x = document.querySelector(".card.site").innerText;
     window.fetch = F0; const st = await import("/src/store.js"); await st.deleteCase("fail1"); location.hash = "#/"; await T.sleep(400); return x;`);
@@ -586,6 +586,21 @@ try {
   expect("예시 문구: 기계·공구·집기·가재마다 다르고 표에서 찾아짐", new Set(Object.values(r).map((x) => x.ph)).size === 4 && new Set(Object.values(r).map((x) => x.shop)).size === 4 && Object.values(r).every((x) => x.hits.every((n) => n > 0)), JSON.stringify(r));
   console.log("  " + JSON.stringify(r));
 
+  // 자판이 조합 중일 때 내린 목록에서 고르기: 화면이 검색칸 쪽으로 밀려도 누른 줄이 골라진다(실제 터치로)
+  r = {};
+  for (const [cat, method, page, q] of [["householdGoods", "individual", "price", "TV"], ["householdGoods", "individual", "all", "TV"], ["building", "standard", "unitPrice", "조"]]) {
+    await ev(`const st = await import("/src/store.js"); await st.putCase({ id: "ime1", name: "조합", items: [{ id: "i1", category: "${cat}", method: "${method}", label: "x" }], cats: ["${cat}"] });
+      location.hash = "#/settings"; await T.sleep(250); location.hash = "#/case/ime1/item/i1/${page}"; await T.sleep(500); if ("${page}" === "all") { await T.click("표에서 고르기"); await T.sleep(400); }
+      for (let i = 0; i < 30 && !document.querySelector(".inpick .search, .sheet .search"); i++) await T.sleep(100); document.querySelector(".inpick .search, .sheet .search").focus();`);
+    await send("Input.imeSetComposition", { text: q, selectionStart: q.length, selectionEnd: q.length }); await sleep(200);
+    const p = await ev(`const b = document.querySelectorAll(".list.pick .row")[14]; b.scrollIntoView({ block: "center" }); await T.sleep(150); const k = b.getBoundingClientRect(); return { x: k.x + k.width / 2, y: k.y + k.height / 2, want: b.querySelector("strong").textContent.replace(" · ", " ") };`);
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: p.x, y: p.y }] }); await sleep(60);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(600);
+    r[`${cat}/${page}`] = { want: p.want, got: await ev(`const st = await import("/src/store.js"); return (await st.getCase("ime1")).items[0].source ?? "";`) };
+  }
+  await ev(`location.hash = "#/settings"; await T.sleep(300); await (await import("/src/store.js")).deleteCase("ime1");`);
+  expect("검색 중(자판 조합 중) 내린 목록에서 눌러도 그 줄이 골라짐", Object.values(r).every((x) => x.got.includes(x.want)), JSON.stringify(r));
+
   // 백업 알림
   r = await ev(`const L = localStorage; L.setItem("fd.lastBackup", "2026-01-02T00:00:00.000Z"); const home = async () => { location.hash = "#/settings"; await T.sleep(500); const keep = document.querySelector(".keep").textContent; location.hash = "#/"; await T.sleep(500); return [!!document.querySelector(".remind"), keep]; };
     const [on, keep] = await home(); const text = document.querySelector(".remind")?.innerText; return { on, keep, text };`);
@@ -641,7 +656,7 @@ try {
       to: async (h) => { location.hash = h; await T.sleep(400); }, text: (q = "main") => (document.querySelector(q)?.innerText ?? "").replace(/\\s+/g, " "),
       date: async (el, v) => { el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); await T.sleep(300); },
       twice: async (t) => { const b = T.btn(t); if (!b) throw new Error("버튼 없음: " + t); b.click(); b.click(); await T.sleep(600); } };`);
-  r = await ev(`await G.twice("새 사건"); const made = (await G.all()).length;
+  r = await ev(`const had = (await G.all()).length; await G.twice("새 사건"); const made = (await G.all()).length - had;
     await G.put({ id: "g1", name: "두 번 누르기", cats: ["furniture", "vehicle"], items: [{ id: "a", category: "furniture", method: "book", label: "책상", value: 100, lossTable: "furniture", lossOption: "U1", lossRate: 100 }] });
     const n = async () => (await G.get("g1")).items.length;
     await G.to("#/case/g1/s/furniture"); await G.twice("하나 더 추가"); const add = await n();
